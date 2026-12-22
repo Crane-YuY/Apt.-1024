@@ -11,7 +11,7 @@ await build({absWorkingDir:process.cwd(),
  loader:{'.jpg':'file','.png':'file'},assetNames:'scene/[name]',
  outdir:dest,entryNames:'renderer',legalComments:'inline',
 })
-const css=(await Promise.all(['style','tasks','leisure','desktop','companion','addons'].map(file=>readFile('src/'+file+'.css','utf8')))).join('\n')
+const css=(await Promise.all(['style','tasks','leisure','desktop','companion','addons','settings'].map(file=>readFile('src/'+file+'.css','utf8')))).join('\n')
 const policy="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-src 'none'"
 const html=(await readFile('src/page.html','utf8'))
  .replace('<style>/*style*/</style>', '<link rel="stylesheet" href="style.css">')
@@ -28,7 +28,7 @@ for(const [i,id] of ids.entries()){
   await copyFile(join('../assets',id,leaf),join(folder,leaf))
  }
 }
-const runtime=['preload.cjs','shell.cjs','companion.cjs','icon/apartment.ico','icon/apartment.png','icon/toolbar.png','tasks.mjs','source-hub.mjs','antigravity.mjs','buddy-zcode.mjs','dsh-claude.mjs','custom.mjs','任务接入.md','同人梗出处.md','residents.json','../LICENSE','../ASSETS-LICENSE.md','../THIRD_PARTY_NOTICES.md']
+const runtime=['preload.cjs','shell.cjs','companion.cjs','services.cjs','custom-model.cjs','work-log.cjs','assign.cjs','icon/apartment.ico','icon/apartment.png','icon/toolbar.png','tasks.mjs','source-hub.mjs','antigravity.mjs','buddy-zcode.mjs','dsh-claude.mjs','custom.mjs','任务接入.md','同人梗出处.md','residents.json','../LICENSE','../ASSETS-LICENSE.md','../THIRD_PARTY_NOTICES.md']
 for(const f of runtime)await copyFile(f,join(dest,basename(f)))
 await copyFile('../node_modules/three/LICENSE',join(dest,'THREE-LICENSE.txt'))
 await writeFile(join(dest,'package.json'),JSON.stringify({name,productName:'AI公寓',version,main:'shell.cjs'},null,2))

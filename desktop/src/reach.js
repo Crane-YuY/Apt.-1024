@@ -118,7 +118,7 @@ export function keyboardTarget(out,s,i,t,beat,hip){
  if(s<0&&pointer>0){
   out.x=lerp(kx,-.348+.005*sin(phase*8),pointer)
   out.y=lerp(ky,.862+.004*sin(phase*18),pointer)+.034*sin(PI*pointer)
-  out.z=lerp(kz,.425-(noise(assignments[i])-.5)*.063,pointer)
+  out.z=lerp(kz,.425-(noise(beat.desk??assignments[i])-.5)*.063,pointer)
  }
  out.sub(hip.position)
 }

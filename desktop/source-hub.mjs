@@ -14,7 +14,7 @@ function normalize(a){
  return ids.filter(k=>a.includes(k))
 }
 const empty=note=>({ready:false,note,tasks:[],recent:[]})
-export function createHub({home,codexHome,data}){
+export function createHub({home,codexHome,data,links=false}){
  const file=join(data,'任务来源.json'),custom=join(data,'任务接入')
  const scanners={antigravity:scanAntigravity,dsh:scanDsh,workbuddy:scanBuddy,zcode:scanZcode,claude:scanClaude,custom:customReader(custom)}
  const readers=new Map()
@@ -63,7 +63,7 @@ export function createHub({home,codexHome,data}){
     if(!key)continue
     const title=details?t.title:sourceName+(kind==='agent'?' 子代理':' 对话')
     tasks.push({key,kind,title,progress:details?t.progress:'',stage:t.stage||'正在处理',
-     start:t.start,parent:token(t.parent),source:id,sourceName})
+     start:t.start,parent:token(t.parent),source:id,sourceName,...(links&&id==='codex'?{canOpen:true}:{})})
    }
    const now=Date.now()
    for(const e of a.recent||[])if(now-e.time<8000&&e.time<=now)recent.push({key:token(e.id??e.key),time:e.time,result:e.result})
@@ -86,5 +86,11 @@ export function createHub({home,codexHome,data}){
  activate(enabled)
  const timer=setInterval(()=>{for(const [id,r] of readers)refresh(id,r)},1600)
  timer.unref()
- return {snapshot,configure,close(){clearInterval(timer);activate([])}}
+ function locate(handle){
+  if(!links||typeof handle!=='string'||!handle.startsWith('codex-'))return null
+  const reader=readers.get('codex')
+  if(reader)for(const [raw,alias] of reader.tokens)if(alias===handle)return reader.codex.locate(raw)
+  return null
+ }
+ return {snapshot,configure,locate,close(){clearInterval(timer);activate([])}}
 }

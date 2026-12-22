@@ -1,4 +1,5 @@
-import {personality,recall,mood,preferred,tales} from './housemates.js'
+import {personality,recall,mood,preferred,tales,befriend,familiarity} from './housemates.js'
+import {calendar,planMove} from './routine.js'
 import {attend} from './attention.js'
 import {createResident,names} from './cast'
 const PI=Math.PI
@@ -30,8 +31,10 @@ const rest=[
  chair('档案室 · 阅读','read',PI,...files,[-9.27,-1.78],[-7.65,-1.78])
 ]
 function code(x,z,task){
- const lane=Math.sign(x)*3.83
- return chair('工作间 · '+task,'code',PI,[3.61*Math.sign(x),0],[3.45*Math.sign(x),1.38],[lane,2.05],[lane,z+.71],[x,z+.71],[x,z])
+ const side=Math.sign(x)||(z<4?-1:1),lane=side*3.83
+ const station=chair('工作间 · '+task,'code',PI,[3.61*side,0],[3.45*side,1.38],[lane,2.05],[lane,z+.71],[x,z+.71],[x,z])
+ station.screen=Math.round(x/2.25)+1+(z>4?3:0)
+ return station
 }
 const work=[
  {...rest[0],type:'search',angle:-1.57,title:'档案室 · 查找索引'},code(-2.25,3.05,'检索资料'),
@@ -60,6 +63,25 @@ const movie=chair('客厅 · 看电影','watch',1.58,...sofaPath,[6.44,-2.86],[5
 const tray=stand('客厅 · 选饮料','coffee',.15,...foyer,[8.19,-2.51])
 const channel=stand('客厅 · 挑节目','think',1.24,...foyer,[6.97,-2.51])
 const plant=stand('客厅 · 看窗景','think',PI,...drinks,[9.15,-4.87],[9.86,-5.31])
+const desks=[work[6],work[1],work[2],work[5],code(0,3.05,'浏览资料'),code(0,5.75,'运行测试')]
+const beds=[stand('卧室 · 小憩','sleep',0,...bedPath,[1.08,-3.43],[1.08,-5.1])]
+const breakSeats=[side,{...paper,title:'餐厅 · 吃点心',type:'coffee'},coffee]
+const front=[
+ stand('客厅 · 举牌等你','watch',0,...foyer,[8.73,-1.71]),
+ stand('思考室 · 举牌等你','watch',0,...salon,[5.35,3.28]),
+ stand('档案室 · 举牌等你','watch',0,...files,[-9.35,-1.83])
+]
+const studios=[work[3],work[4],colors,notebook]
+const shelves=[work[0],work[7],catalogue,aisle,cart]
+const nearDesk=stand('工作间 · 一起看屏幕','watch',-2.8,[3.61,0],[3.45,1.38],[3.83,2.05],[3.83,3.98],[1.28,3.98])
+const watches=[nearDesk,windowSeat,view,plant]
+function watchSpot(station){
+ const [x,z]=station.points.at(-1)
+ const side=x>0?1:x<0?-1:z<4?-1:1
+ const p=x?x-1.12*side:1.12*side
+ return stand('工作间 · 围观写代码','watch',Math.atan2(x-p,-1.45),...station.points.slice(0,3),[3.83*side,z+.89],[p,z+.89])
+}
+const stationTitles={type:'编写代码',test:'查看测试',browse:'检索资料',wait:'等待你的回应',trouble:'排查错误',archive:'核对资料',team:'讨论分工',think:'推敲方案',sketch:'绘制草图'}
 // Individual errands: a first stop may lead to another before returning home.
 const outings=[
  [[catalogue,aisle],[paper],[nightstand],[windowSeat],[catalogue,view],[movie]],
@@ -171,13 +193,29 @@ export function createLife(scene){
    meeting:null,returning:false,readyAt:i===4?random(16,23):random(1,5),nextStop:null,lastOuting:null}
  })
  const departures=[1,2,3,5,6,4,0,7].map(i=>people[i])
- let elapsed=0,launch=random(5.8,8.7),invite=0,lastPair=''
+ let elapsed=0,launch=random(5.8,8.7),invite=0,lastPair='',day=calendar(new Date()),nextTime=0
+ let mealTurn=0,sleepTurn=0,watchTurn=17
  function arrive(u){
   const dest=u.to,p=point(dest)
   u.top.position.set(p[0],0,p[1])
   u.here=dest;u.room=dest.room
   u.trip=null;u.wait=0
-  if(!u.working)u.readyAt=elapsed+(dest===rest[u.i]?random(10,21):random(9,16))
+  if(!u.working){
+   const duration=dest.type==='sleep'&&day.nap?random(80,130):dest===rest[u.i]?random(10,21):random(9,16)
+   u.readyAt=elapsed+duration
+   if(u.errand){
+    recall(u,u.errand);u.errand=''
+   }
+   if(dest.type==='coffee')u.energy=Math.min(100,u.energy+10)
+   if(u.visiting!=null){
+    const host=people[u.visiting]
+    if(!host.trip&&host.working&&host.here.type==='code'&&host.top.position.distanceTo(u.top.position)<2.25){
+     u.workRemark=host.dozing?'嘘，轻点走，别把她吵醒。':'我就偷偷看一眼，这段写得挺漂亮。'
+     befriend(u,host)
+    }
+    u.visiting=null
+   }
+  }
   u.returning=false
  }
  function move(u,to,returning=false){
@@ -197,7 +235,8 @@ export function createLife(scene){
    return Math.hypot(x-a,z-b)>1.03&&Math.hypot(x-p.top.position.x,z-p.top.position.z)>.84
   })
  }
- function finish(m){
+ function finish(m,done=false){
+  if(done)befriend(...m.members)
   for(const p of m.members){
    p.meeting=null;p.chatWith=null
    p.readyAt=elapsed+(p.here===rest[p.i]?random(7,15):random(1.8,5.3))
@@ -219,7 +258,7 @@ export function createLife(scene){
    const [i,d]=choose(hosts),host=people[i]
    const visitors=free.filter(u=>u!==host&&different(host,u))
    if(visitors.length){
-    const cost=u=>route(u.here,d).len+random(0,6)
+    const cost=u=>route(u.here,d).len+random(0,6)-Math.min(4,familiarity(host,u)*.35)
     const visitor=visitors.map(u=>[u,cost(u)]).sort((a,b)=>a[1]-b[1])[0][0]
     meet(host,visitor,host.here,d)
     return true
@@ -251,7 +290,10 @@ export function createLife(scene){
      u.readyAt=elapsed+random(2.2,6.3)
      if(done)recall(u,m.memory,1)
     }
-    if(done)choose(members).reminisce=m.after
+    if(done){
+     choose(members).reminisce=m.after
+     for(const [k,a] of members.entries())for(const b of members.slice(k+1))befriend(a,b)
+    }
     m.ended=true;episode=null
    }}
    members.forEach((u,i)=>{
@@ -274,7 +316,7 @@ export function createLife(scene){
      m.until=elapsed+random(13,19)
      a.chatWith=b.i;b.chatWith=a.i
     }
-    if(m.until&&elapsed>=m.until)finish(m)
+    if(m.until&&elapsed>=m.until)finish(m,true)
    }
    if(u.episode||u.working||u.trip||u.meeting||u.idlePause>0||u.readyAt>elapsed||u.here===rest[u.i])continue
    const destination=u.nextStop
@@ -287,11 +329,39 @@ export function createLife(scene){
   const free=offDuty.filter(p=>!p.episode&&!p.trip&&!p.meeting&&p.idlePause<=0&&p.here===rest[p.i]&&p.readyAt<=elapsed)
   if(!free.length)return
   free.sort((a,b)=>a.readyAt-b.readyAt)
+  if(offDuty.filter(p=>p.trip).length>=3)return
+  // Reserve a place at the dining table or the spare bed, then return home
+  // through the same aisle. Interrupted errands do not count as a meal.
+  const meal=day.meal&&elapsed>=mealTurn&&free.find(p=>p.ate!==day.meal)
+  const sleepy=day.nap&&elapsed>=sleepTurn&&free.find(p=>p.i!==4&&p.slept!==day.nap)
+  if(meal||sleepy){
+   const visitor=meal||sleepy
+   const place=(meal?breakSeats:beds).find(s=>available(s,visitor))
+   if(place){
+    if(meal){
+     mealTurn=elapsed+9
+     visitor.errand='和大家吃了'+day.meal;visitor.ate=day.meal
+    }else{
+     sleepTurn=elapsed+45
+     visitor.errand=day.nap+'时间到了，借了靠窗的床';visitor.slept=day.nap
+    }
+    move(visitor,place);launch=elapsed+3;return
+   }
+  }
+  if(elapsed>=watchTurn){
+   const workers=people.filter(p=>p.working&&!p.trip&&!p.taskCue&&p.here.type==='code')
+   if(workers.length){
+    const host=choose(workers),spot=watchSpot(host.here)
+    if(available(spot)){
+     free[0].visiting=host.i;move(free[0],spot)
+     watchTurn=elapsed+random(92,150);launch=elapsed+6;return
+    }
+   }
+  }
   if(free.length>=2&&elapsed>=invite&&!people.some(p=>p.meeting)&&arrange(free)){
    launch=elapsed+random(5.2,9.4)
    return
   }
-  if(offDuty.filter(p=>p.trip).length>=3)return
   const u=free[0]
   const tours=outings[u.i].filter(t=>t!==u.lastOuting&&available(t[0],u))
   if(!tours.length)return
@@ -300,16 +370,80 @@ export function createLife(scene){
   move(u,tour[0])
   launch=elapsed+random(5.1,9.5)
  }
- return {people,tick(t,dt,busy,focus,napper){
+ function station(u,job,zone){
+  const own=work[u.i]
+  // Keep both archive home positions available to their owners after work.
+  const candidates=zone==='desk'?desks:zone==='wait'?front:zone==='archive'?shelves:studios
+  const welcome=zone==='ideas'?u.workAction==='think'?work[4]:work[3]:own
+  const order=job.kind==='manual'?[own]:candidates.includes(welcome)?[welcome,...candidates]:candidates
+  if(zone==='wait'){
+   u.retryZone=0
+   const az=u.cameraAz??0
+   const facing=p=>point(p)[0]*Math.sin(az)+point(p)[1]*Math.cos(az)
+   // Present the sign at the nearest free doorway, independent of orbit angle.
+   const closest=[...front].sort((a,b)=>facing(b)-facing(a)).find(p=>available(p,u))
+   if(closest)return closest
+  }
+  const vacant=p=>{
+   if((p===work[0]&&u.i!==0)||(p===work[7]&&u.i!==7))return false
+   return available(p,u)
+  }
+  const picked=order.find(vacant)
+  u.retryZone=picked?0:elapsed+9
+  if(picked)return picked
+  // Keep a seated resident still while their preferred spot is taken.
+  if(u.working&&u.to&&u.zone)return u.to
+  return [...desks,...studios,...shelves,...watches].find(vacant)||
+   [...desks,...studios,...shelves,...watches].find(p=>people.every(q=>q===u||!same(point(q.to),point(p))))||own
+ }
+ function onShift(u,job,t,napper){
+  const changed=u.shiftKey!==job.key
+  if(changed){
+   u.workSince=t;u.lastStretch=t;u.shiftBreak=0
+   u.retryZone=0;u.coffeeUntil=0;u.stretchAt=-100
+  }
+  let zone=planMove(u,job,t)
+  if(u.retryZone&&elapsed>=u.retryZone&&!u.trip&&!u.dozing&&u.zone===u.nextZone)zone=u.zone
+  if(job.kind==='manual')zone=changed?'manual':null
+  if(napper.active?.id===u.i&&!changed&&u.workAction!=='wait'&&u.workAction!=='trouble')zone=null
+  if(zone){
+   const target=station(u,job,zone)
+   u.zone=zone;u.movedAt=t
+   if(target!==u.to)move(u,target)
+  }
+  if(!u.trip&&!u.dozing&&t-u.lastStretch>125+u.i*3&&u.workAction!=='wait'&&u.workAction!=='trouble'){
+   u.lastStretch=t;u.shiftBreak++
+   if(u.shiftBreak%2===0){u.coffeeUntil=t+5.8;u.energy=Math.min(100,u.energy+10)}
+   else {u.stretchAt=t;u.energy=Math.min(100,u.energy+4)}
+   u.workRemark=day.late?'再写下去，明早的闹钟就要响了。':u.shiftBreak%2===0?'喝口咖啡，给下一轮测试留点劲。':'肩膀借我放个小假，三秒就好。'
+  }
+ }
+ return {people,tick(t,dt,busy,focus,napper,board){
   elapsed+=dt
+  if(elapsed>=nextTime){
+   const current=calendar(new Date())
+   if(current.day!==day.day)for(const u of people){u.ate='';u.slept=''}
+   nextTime=elapsed+15;day=current
+  }
   for(const u of departures){
    const active=busy.has(u.i)
    u.idlePause=active?0:Math.max(0,u.idlePause-dt)
-   if(u.working===active)continue
+   const job=active&&(board?.assignment(u.i)??{kind:'manual',key:'demo'+u.i})
+   if(active&&u.working){onShift(u,job,t,napper);continue}
+   if(!active&&!u.working)continue
    if(u.episode)u.episode.finish(false)
    if(u.meeting)finish(u.meeting)
+   if(u.errand){u.ate=u.slept=u.errand=''}
    u.working=active;u.nextStop=null
-   move(u,(active?work:rest)[u.i],!active)
+   if(active){u.visiting=null;onShift(u,job,t,napper)}
+   else{
+    u.zone=u.shiftKey=u.workAction=u.workRemark=''
+    u.stretchAt=-100;u.coffeeUntil=0
+    const after=u.coffeeAfterShift&&breakSeats.find(d=>available(d,u))
+    u.coffeeAfterShift=false
+    if(after)u.errand='收工以后，喝了杯热饮'
+    move(u,after||rest[u.i],true)
+   }
   }
   schedule()
   for(const u of people){
@@ -331,18 +465,42 @@ export function createLife(scene){
      if(!u.idlePause){pace=1;u.step+=v*dt*5.8}
     }
    }
+   if(u.palmGoal){
+    if(t-u.greetAt>1.55||!u.idlePause)u.palmGoal=null
+    else yaw=Math.atan2(u.palmGoal.x-root.position.x,u.palmGoal.z-root.position.z)+.35
+   }
+   if(u.handoff){
+    const peer=people[u.handoff.to]
+    if(t>u.handoff.until||!u.working||!peer.working)u.handoff=null
+    else if(!u.trip&&!peer.trip&&!u.taskCue&&!u.dozing){
+     u.greetAt??=-100
+     if(t-u.greetAt>3&&!u.handoff.seen){u.greetAt=t;u.handoff.seen=true}
+     const p=peer.top.position
+     const angle=Math.atan2(p.x-root.position.x,p.z-root.position.z)-yaw
+     if(t-u.greetAt<1.45){
+      const turn=Math.atan2(Math.sin(angle),Math.cos(angle))
+      yaw+=Math.max(-.52,Math.min(.52,turn))
+     }
+    }
+   }
+   if(u.working&&!u.trip&&u.workAction==='wait'&&u.here.seat===0)yaw=u.cameraAz??0
    if(u.chatWith!==null){
     const friend=people[u.chatWith],p=friend.top.position
     const look=Math.atan2(p.x-root.position.x,p.z-root.position.z)-yaw
     const limit=u.here.seat?.89:PI
     yaw+=Math.max(-limit,Math.min(limit,Math.atan2(Math.sin(look),Math.cos(look))))
     u.state='和 '+friend.name+' 聊天'
-   }else u.state=u.trip?'前往'+u.to.room:u.here.title
+   }else u.state=u.trip?'前往'+u.to.room:u.working&&u.zone!=='manual'?u.room+' · '+stationTitles[u.workAction]:u.here.title
    // Keep the root upright for navigation. The rig below it carries pitch and roll.
    const da=yaw-u.heading
    u.heading+=Math.atan2(Math.sin(da),Math.cos(da))*(1-Math.exp(-dt*(u.chatWith!==null?5:12)))
    root.rotation.set(0,u.heading,0)
-   const action=u.trip&&leaving?'walk':u.chatWith!==null?(u.here.type==='coffee'?'coffee':'watch'):u.here.type
+   let action=u.trip&&leaving?'walk':u.chatWith!==null?(u.here.type==='coffee'?'coffee':'watch'):u.here.type
+   if(!u.trip&&u.working){
+    if(t<u.coffeeUntil&&!u.dozing&&!u.taskCue){action='coffee';u.state=u.room+' · 喝口咖啡'}
+    else if(t-u.stretchAt<3&&!u.dozing&&!u.taskCue)u.state=u.room+' · 伸懒腰'
+   }else if(!u.trip&&u.here.type==='sleep'&&day.nap)u.state='卧室 · '+day.nap
+   else if(!u.trip&&day.meal&&breakSeats.includes(u.here))u.state='餐厅 · 吃'+day.meal
    mood(u,t,dt)
    if(u.idlePause&&u.cueUntil>t){u.state=u.taskCue==='error'?'整理错误信息':'工作完成';u.moodText=u.taskCue==='error'?'困惑':'开心'}
    const glance=attend(u,people,t,dt,action,focus)
@@ -354,6 +512,12 @@ export function createLife(scene){
    }
    const f=napper.frame(u.i)
    u.dozing=f.phase!=='idle'&&u.working&&!u.trip
+   glance.work=(!u.trip&&!u.dozing&&u.working)?u.workAction:''
+   glance.desk=u.here.screen
+   glance.sketch=u.here===work[3]
+   glance.stretch=!u.dozing&&!u.trip&&!u.taskCue?t-(u.stretchAt??-100):100
+   glance.greet=!u.dozing&&(!u.trip||u.palmGoal)&&!u.taskCue?t-(u.greetAt??-100):100
+   glance.palmGoal=u.palmGoal
    u.nap(f)
    if(u.dozing)u.state=f.phase==='sleep'?'工作间 · 打盹中':'工作间 · 醒来了'
    u.pose(t,action,pace,u.step,u.seat,u.sleep,focus===u.i)

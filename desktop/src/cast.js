@@ -1,3 +1,4 @@
+import {customAppearance} from './wardrobe.js'
 import {secondaryMotion} from './dynamics.js'
 import {bindingFix} from './bindingFix.js'
 import * as T from 'three'
@@ -158,6 +159,7 @@ export function createResident(parent,i){
   body.boundingBox=body.boundingSphere=null
  }
  function detail(enable,redraw){
+  if(!body.visible)enable=false
   wanted=enable;clearTimeout(timer)
   if(!enable){
    if(detailed){swap(assets[i]);dispose(detailed);detailed=null}
@@ -190,13 +192,21 @@ export function createResident(parent,i){
   gait+=((still?0:pace)-gait)*follow
   if(gait<.0001)gait=0
   pace=gait;previous=type;lastTime=t
-  const rhythm=workRhythm(i,t)
-  if(body.userData.attention?.wait){rhythm.review=1;rhythm.pointer=0}
+  const rhythm=workRhythm(i,t),m=body.userData.attention
+  const shift=m?.work??(m?.wait?'wait':'')
+  if(m?.wait||shift==='test'||shift==='trouble'){rhythm.review=1;rhythm.pointer=0}
+  else if(shift==='browse'){rhythm.pointer=.98;rhythm.review=0}
+  else if(shift==='type'){rhythm.speed*=1.28;rhythm.pointer*=.24;rhythm.review*=.24}
+  rhythm.desk=m?.desk
 
   const age=t-gesture.start,variant=gesture.variant
   const relax=T.MathUtils.smoothstep(age,0,.24)
   const blend=(key,v)=>active[key]=w*(from[key]*(1-relax)+relax*v)
   const raised=blend(0,wave(age,.035,.4,1.89,2.47))*(1-(nap?.closed||0))
+  const stretch=wave(m?.stretch??100,.06,.87,1.74,2.9)*(1-raised)
+  const greet=wave(m?.greet??100,.02,.32,1.04,1.55)*(1-raised)
+  const paddle=shift==='wait'?settle*(1-raised):0
+  if(m?.sign)m.sign.visible=paddle>.05
   const surprise=variant===2||variant===3,shy=variant===0
   const phase=age*(1+(.025*cos(i*2.9)))
   const reflex=surprise?wave(phase,.03,.137,.17,.34):
@@ -237,7 +247,13 @@ export function createResident(parent,i){
   waking=still?0:T.MathUtils.lerp(waking,wakeTarget,1-Math.exp(-dt*5))
   torso.rotation.x+=sleep*waking*.33
   torso.scale.y=1+.005*talk
-  neck.rotation.set(.027*turn+Number(read)*(.131+.027*rhythm.turn)+seatedHead-.062*check-.079*sip-(focus&& !still?.071*awake:0),(.096+Number(think)*.235)*sin(.82*t+i)*w+.13*sleep+.081*check+(focus&&typeKeys?(i===2||i===5?1:-1)*(.197+.074*turn):0),.038*talk+.023*beat)
+  if(stretch>0){
+   torso.rotation.x-=.115*stretch
+   torso.rotation.z+=.049*stretch*sin(m.stretch*2.8)
+   neck.rotation.x-=.09*stretch
+  }
+  const deskSide=m?.desk==null?(i===2||i===5?1:-1):m.desk%3===2?1:-1
+  neck.rotation.set(.027*turn+Number(read)*(.131+.027*rhythm.turn)+seatedHead-.062*check-.079*sip-(focus&& !still?.071*awake:0),(.096+Number(think)*.235)*sin(.82*t+i)*w+.13*sleep+.081*check+(focus&&typeKeys?deskSide*(.197+.074*turn):0),.038*talk+.023*beat)
   neck.rotation.y+=read?.056*sin(t*2.18+i):typeKeys?-.082*rhythm.pointer:0
   neck.rotation.z-=.015*beat
   neck.rotation.x+=sleep*waking*.16
@@ -283,7 +299,7 @@ export function createResident(parent,i){
   if(duvet){duvet.visible=sleep>.79;const fold=Math.max(raised,.72*waking);duvet.scale.z=1-.29*fold;duvet.position.z=.31*fold}
   shadow.visible=!still&&sleep<.16;heel.visible=shadow.visible&&seat<.2
   sel.visible=focus&&!still&&sleep<.21
-  const propScale=settle*(1-T.MathUtils.smoothstep(raised,0,.36))
+  const propScale=settle*(1-T.MathUtils.smoothstep(Math.max(raised,paddle,greet,stretch),0,.36))
   book.visible=read&&propScale>.015
   book.scale.setScalar(propScale)
   book.position.set(0,.213+.009*talk+.029*seat,.364)
@@ -320,7 +336,7 @@ export function createResident(parent,i){
     const stroke=sin(t*4.8+i)
     const x=s===1?.113+.038*stroke+.021*sin(2.7*t):-.147
     const z=s===1?.44+.018*sin(t*9)+.013*turn:.393
-    const surface=i===3?.866-(.74-z)*.23:.778
+    const surface=(m?.sketch??i===3)?.866-(.74-z)*.23:.778
     const y=surface+(s===1?.068+.008*Math.max(0,sin(t*6)):.042)
     hand.set(x,y,z).sub(hip.position)
     if(s===1){
@@ -335,11 +351,31 @@ export function createResident(parent,i){
     cup.rotation.x=-.34*sip
    }else if(think&&s===1)hand.set(.167,.297+.026*talk,.23)
    else action=false
+   const liftHand=Math.max(stretch,s===1?Math.max(greet,paddle):0)
+   if(liftHand>.001){
+    if(!action)hand.set(hx*s,hy-.54,hz)
+    action=true
+    if(greet&&m.palmGoal&&s===1){
+     const x=hand.x,y=hand.y,z=hand.z
+     hip.worldToLocal(hand.copy(m.palmGoal))
+     hand.x=x+(hand.x-x)*liftHand;hand.y=y+(hand.y-y)*liftHand;hand.z=z+(hand.z-z)*liftHand
+    }else{
+     const x=stretch>0?.43*s:.429+.043*sin(t*8)
+     const y=stretch>0?.594:.448+.032*sin(t*7)
+     hand.x+=(x-hand.x)*liftHand;hand.y+=(y-hand.y)*liftHand
+     hand.z+=((stretch>0?.061:.292)-hand.z)*liftHand
+    }
+    if(s===1&&m?.sign?.visible){
+     m.sign.position.copy(hand);m.sign.rotation.z=-.37+.084*sin(t*6)
+     m.sign.scale.setScalar(paddle)
+    }
+   }
    solve(a,t,type,action?hand:null,pace,beat,turn)
   }
   hold(arms,age,raised,variant)
   contact(typeKeys?T.MathUtils.smoothstep(seat,.04,.39):0,false)
   secondary(t,type,pace,seat,sleep,raised,beat)
  }
- return {top,hip,neck,head,body,detail,pose,poke,say,nap:doze.nap}
+ const wardrobe=customAppearance(i,rig,body,assets[i].geometry,ny,detail)
+ return {top,hip,neck,head,body,detail,pose,poke,say,nap:doze.nap,...wardrobe}
 }

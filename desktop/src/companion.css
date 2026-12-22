@@ -40,12 +40,16 @@
 .taskBubble[data-alert=error]{--cream:#853d3d;background:var(--cream);color:#fff7ed}
 html.companion,html.companion body,.companion #view{background:transparent!important;margin:0;overflow:hidden}
 #petControls{position:fixed;inset:0;pointer-events:none;color:#fff6e9;font:12px/1.15 "Segoe UI","Microsoft YaHei",sans-serif}
-#petInfo,#petActions{position:absolute;display:flex;align-items:center;border-radius:14px;pointer-events:auto;box-shadow:0 2px 7px #17122330;background:#23272def}
-#petInfo{top:5px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 10px);padding:7px 11px;gap:6px;-webkit-app-region:drag}
-#petInfo i{flex:none;width:6px;height:6px;border-radius:50%;background:#aad69f}
-#petInfo.working i{background:#ffae69}
-#petInfo strong{white-space:nowrap}
-#petInfo span{color:#e8d6bd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.petBadge,#petActions{position:absolute;display:flex;align-items:center;border-radius:14px;pointer-events:auto;box-shadow:0 2px 7px #17122330;background:#23272def}
+.petBadge{top:5px;transform:translateX(-50%);width:max-content;max-width:calc(var(--lane,100vw) - 10px);padding:7px 11px;gap:6px;cursor:grab;touch-action:none}
+.petBadge.activePet{box-shadow:0 0 0 1px #f7da96,0 2px 7px #17122330}
+.petBadge.urgent{background:#753d2cf5}
+.petBadge:active{cursor:grabbing}
+.petBadge>*{pointer-events:none}
+.petBadge i{flex:none;width:6px;height:6px;border-radius:50%;background:#aad69f}
+.petBadge.working i{background:#ffae69}
+.petBadge strong{white-space:nowrap}
+.petBadge span{color:#e8d6bd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #petActions{left:4px;right:4px;bottom:4px;justify-content:space-between;max-width:286px;margin:auto;padding:3px;opacity:0;transition:opacity .2s}
 :is(.welcome,.petOver,.through) #petActions,#petActions:hover,#petActions:focus-within{opacity:1}
 #petActions button{padding:0;min-width:0;flex:1;font-size:17px;color:inherit;height:26px;border-radius:10px}
@@ -53,7 +57,7 @@ html.companion,html.companion body,.companion #view{background:transparent!impor
 #petActions #petAuto,#petActions #petThrough{flex:1.55;font-size:11px}
 .through #petActions{width:35px;margin:0}
 .through #petActions button:not(#petHome){display:none}
-.through #petInfo{opacity:.85}
+.through .petBadge{opacity:.85}
 .response{position:absolute;z-index:3;pointer-events:none;transform:translate(-50%,-100%);background:#335949;color:#fff7da;padding:7px 13px;font-weight:600;box-shadow:0 3px 9px #251a1440;border-radius:14px;white-space:nowrap;animation:land .32s ease-out}
 .response.failure{background:#753c30}
 @keyframes land{from{transform:translate(-50%,-70%) scale(.82);opacity:.1}}
@@ -64,3 +68,26 @@ html.companion,html.companion body,.companion #view{background:transparent!impor
 .compact #comfort{top:36px;max-height:calc(100dvh - 81px)}
 #comfort #playStory{color:#fff8eb;background:#566950}
 .night #comfort #playStory{background:#567364}
+#petActions #petMore{font-size:10px;letter-spacing:-1px}
+#petActions #petMore[aria-expanded=true]{background:#517967}
+#petActions:has(#petMore[aria-expanded=true]){opacity:1}
+#petOptions{position:absolute;pointer-events:auto;bottom:44px;left:50%;transform:translateX(-50%);width:min(230px,calc(100vw - 10px));padding:9px;border-radius:15px;background:#242b2efa;color:#fff8e9;box-shadow:0 5px 12px #0003;z-index:2}
+#petRoutes{display:flex;gap:4px}
+#petOptions button{height:29px;font-size:12px;border-radius:9px;padding:0 4px;flex:1;background:#ffffff10}
+#petOptions button:hover{background:#ffffff25}
+#petOptions [aria-pressed=true]{background:#4d705f}
+#petOptions #petGroup{width:100%;margin-bottom:6px}
+#petGroup span{font-size:10px;opacity:.76}
+#petOptions p{margin:7px 3px 1px;font-size:11px;line-height:1.55;color:#ded9d0}
+#petNotice{pointer-events:auto;position:absolute;bottom:42px;left:50%;transform:translateX(-50%);border-radius:9px;padding:3px 9px;max-width:calc(100vw - 6px);font-size:11px;height:22px;background:#2e5349f0;color:#fffbf4;box-shadow:0 1px 4px #0002}
+#petNotice.urgent{background:#814028f5;color:#fff1d1}
+#petNotice:hover{background:#203a35}
+#petGuide{display:none;position:absolute;left:4%;right:4%;border-bottom:1px dashed #ffdc94;filter:drop-shadow(0 1px 1px #372620)}
+[data-route=sit].petHeld #petGuide{display:block}
+[data-route=walk] .petBadge{top:clamp(38px,10vh,50px)}
+[data-route=walk]:not(.through) #petActions{top:3px;bottom:auto}
+[data-route=walk] #petOptions{top:76px;bottom:auto}
+.companion .petGroup:has(#napPanel:not([hidden])) .petBadge{visibility:hidden}
+.companion .petGroup .petBadge{font-size:11px;padding:6px 8px;gap:4px}
+.companion .petGroup #napPanel #napZoom{left:max(-60px,-18vw)}
+@media(max-width:215px){#petActions button{font-size:14px}#petActions #petAuto,#petActions #petThrough{font-size:10px}}

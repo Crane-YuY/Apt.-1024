@@ -5,9 +5,13 @@ import {nextQuip} from './banter'
 import {batch} from './render'
 import {personality,recall} from './housemates'
 import {box,group,oval,cyl,rod} from './kit'
-import {patrol,petPrefs} from './preferences'
+import {petPrefs} from './preferences'
 import {attend,trackEyes} from './attention'
 import {touchLines,busyLines,repeatLines} from './dialogue'
+
+import {assignSeats,isUrgent} from './assign.js'
+import {companions,gripPose,pendulum,petCamera,petQuality} from './petMotion.js'
+import {petControls} from './petControls.js'
 
 function desk(parent){
  const stand=group(parent)
@@ -46,7 +50,6 @@ function desk(parent){
  stand.userData.lid=lid
  return stand
 }
-const $=id=>document.getElementById(id)
 const host=window.cabin
 const send=(cmd,v)=>host.pet(cmd,v)
 export async function petScene(view){
@@ -55,177 +58,274 @@ export async function petScene(view){
  document.documentElement.classList.add('companion')
  document.body.innerHTML=''
  document.body.append(view)
- const wrap=document.createElement('section')
- wrap.id='petControls'
- wrap.innerHTML='<div id="petInfo" title="按住拖动桌宠"><i></i><strong></strong><span></span></div><div id="petActions"></div>'
- document.body.append(wrap)
- const info=$('petInfo'),buttons=$('petActions')
- const talk=+petPrefsForChat()
- function petPrefsForChat(){
-  try{return localStorage.getItem('studio.conversation')??2}catch{return 2}
- }
- let quipDue=7,quipTo=0,quip=''
- function btn(id,label,txt,act){
-  const b=document.createElement('button')
-  b.id=id;b.title=label;b.setAttribute('aria-label',label);b.innerHTML=txt;b.onclick=act
-  buttons.append(b);return b
- }
- btn('petHome','回到公寓','<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><path d="M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9"/></svg>',()=>send('back'))
- btn('petPrev','上一位','‹',()=>cycle(-1))
- const follow=btn('petAuto','自动跟随工作成员','跟随',()=>{auto=!auto;follow.setAttribute('aria-pressed',auto);patrol('petAuto',auto);due=0})
- btn('petNext','下一位','›',()=>cycle(1))
- const pass=btn('petThrough','开启鼠标穿透，点小房子返回','穿透',()=>send('pass'))
- btn('petSmaller','缩小','−',()=>send('size',-1))
- btn('petBigger','放大','+',()=>send('size',1))
  const scene=new T.Scene()
  const cam=new T.OrthographicCamera(-1,1,1,-1,.1,20)
- const gl=new T.WebGLRenderer({canvas:view,alpha:true,antialias:true,powerPreference:'low-power'})
+ const eco=petPrefs('eco',false),quality=petPrefs('quality','high')
+ const lowPower=!!eco||quality==='low'
+ const gl=new T.WebGLRenderer({canvas:view,alpha:true,antialias:!lowPower,powerPreference:'low-power'})
  gl.setClearColor(0,0)
- const eco=petPrefs('eco',false)
  const sun=new T.DirectionalLight(0xfff6e9,1.98),bounce=new T.DirectionalLight(0xffe6fa,1.04)
  sun.position.set(3,5,4);bounce.position.set(-2,0,-4)
  scene.add(new T.HemisphereLight(0xfff9fc,0xffdfd8,1.77),sun,bounce)
- const table=desk(scene)
- let residents=[],index=-1,character,auto=petPrefs('petAuto',true),through=initial.through
- let now=0,then=performance.now(),lastPat=-9,line='',angle=-.26,first=true
- let jobs=[],due=0,turn=-1,heldTill=0,hover=false,signalUntil=0,signal='',deskAngle=0
- const seats=new Map(initial.seats||[])
- const naps=napClock()
- const snooze=napOverlay({pet:true,clock:naps,look(){heldTill=now+5}})
+ const desks=[],residents=[],grip=pendulum()
+ let index=initial.i,desired=index,now=0,then=performance.now(),first=true
+ let jobs=[],tasks=[],seats=new Map(initial.seats||[]),due=0,turn=-1,heldTill=initial.explicit?13:0
+ let lineup=[],planned='',layout='',generation=0,gap=2,speed=0,gesture=null
+ let optics=petQuality(quality,eco,false,devicePixelRatio),talk=2
+ try{talk=Number(localStorage.getItem('studio.conversation')??2)}catch{}
+ const controls=petControls({initial,names,cycle,onChange(type){
+  if(type==='auto')due=0
+  if(type==='route'){speed=0;resize()}
+  if(type==='group')refresh()
+ }})
+ const {state}=controls
+ const naps=napClock(),snooze=napOverlay({pet:true,clock:naps,look(){heldTill=now+5}})
  const maySleep=snooze.enabled()
- let desired=initial.i
- await prepareResident(desired)
- if(initial.explicit)heldTill=13
+ function fit(){
+  const box=petCamera(innerWidth,innerHeight,lineup.length||1,state.route)
+  gap=box.gap
+  cam.left=-box.halfW;cam.right=box.halfW;cam.top=box.halfH;cam.bottom=-box.halfH
+  cam.position.set(0,box.y+1.05,5);cam.lookAt(0,box.y,0);cam.updateProjectionMatrix()
+  controls.guide.style.top=box.guide+'px'
+  optics=petQuality(quality,eco,lineup.length>1,devicePixelRatio)
+  if(gl.getPixelRatio()!==optics.ratio)gl.setPixelRatio(optics.ratio)
+  gl.setSize(innerWidth,innerHeight,false)
+ }
+ function resize(){
+  const count=lineup.length||1
+  if(count+state.route!==layout){
+   layout=count+state.route
+   send('layout',{count,route:state.route,lowPower})
+  }
+  fit()
+ }
+ host.onPet('motion',v=>{speed=v})
+ host.onPet('layout',fit)
+ window.addEventListener('resize',fit)
+ function counts(){
+  controls.counts(tasks,seats.size,jobs.filter(j=>lineup.includes(j.i)).length)
+ }
+ function show(ids,lead){
+  index=lead
+  for(const i of lineup)if(!ids.includes(i)){
+   const u=residents[i]
+   u.top.visible=false;u.detail(false)
+  }
+  lineup=ids
+  resize()
+  for(const i of ids){
+   const u=residents[i]??={...createResident(scene,i),...personality(i),
+    i,name:names[i],sleep:0,seat:0,heading:0,chatWith:null,angle:-.26,step:0,
+    quipDue:now+7,quipTo:0,signalUntil:0,lastPat:-9}
+   u.top.visible=true
+   u.detail(optics.detail&&!u.isCustom?.(),()=>{})
+  }
+  controls.layout(ids,lead);counts()
+ }
+ // The next line-up can arrive before a GLB finishes decoding. Keep showing the
+ // old row until all the characters we still want are ready, even on slow disks.
+ async function refresh(){
+  const lead=desired,ids=companions(lead,jobs,state.group,lineup)
+  const key=lead+':'+ids.join(',')
+  if(planned===key)return
+  planned=key
+  const ticket=++generation
+  try{
+   for(const i of ids){
+    if(residents[i])continue
+    await prepareResident(i)
+    if(ticket!==generation)return
+   }
+   show(ids,lead)
+  }catch(error){
+   if(ticket!==generation)return
+   planned='';desired=index
+   if(!lineup.length)throw error
+   console.warn('桌宠成员载入失败，保留当前成员。')
+  }
+ }
  function switchTo(i){
   desired=i
-  if(index===i)return
-  const wait=prepareResident(i)
-  if(wait){
-   wait.then(()=>{if(desired===i)switchTo(i)}).catch(()=>{desired=index})
-   return
-  }
-  if(character){character.top.visible=false;character.detail(false)}
-  index=i;quipTo=0;quipDue=now+7
-  if(!residents[i])residents[i]={...createResident(scene,i),...personality(i),i,name:names[i],sleep:0,seat:0,heading:0,chatWith:null}
-  character=residents[i]
-  character.top.visible=true;character.detail(!eco,()=>{})
-  info.querySelector('strong').textContent=names[i];lastPat=-9;signalUntil=0
-  angle=-.26
+  refresh()
  }
- function cycle(s){
-  auto=false;patrol('petAuto',false);follow.setAttribute('aria-pressed',false)
-  switchTo((desired+8+s)%8)
+ function cycle(step){
+  controls.setFollow(false)
+  switchTo((desired+names.length+step)%names.length)
  }
- function passMode(v){
-  through=v;document.body.classList.toggle('through',v)
-  pass.setAttribute('aria-pressed',v)
- }
- host.onPet('through',passMode);host.onPet('cycle',cycle)
- host.onPet('over',v=>{hover=v;document.body.classList.toggle('petOver',v)})
- follow.setAttribute('aria-pressed',auto)
- passMode(through);switchTo(initial.i)
- function fit(){
-  const full=2.07*innerWidth/Math.max(innerHeight-66,120)
-  cam.left=-full/2;cam.right=full/2;cam.top=full*innerHeight/innerWidth/2;cam.bottom=-cam.top
-  cam.position.set(0,1.99,5);cam.lookAt(0,.94,0);cam.updateProjectionMatrix()
-  gl.setPixelRatio(Math.min(devicePixelRatio,eco?1.1:1.85));gl.setSize(innerWidth,innerHeight,false)
- }
- window.addEventListener('resize',fit);fit()
+ await refresh()
  trackEyes(view,cam,residents,()=>index)
- let firstX=null,prev=0,moved=false
- view.onpointerdown=e=>{if(through)return;firstX=prev=e.clientX;moved=false;view.setPointerCapture(e.pointerId)}
- view.onpointermove=e=>{
-  if(firstX==null)return
-  if(Math.abs(e.clientX-firstX)>4)moved=true
-  if(moved)angle+=(e.clientX-prev)*.018
-  prev=e.clientX
+ const forSlot=e=>lineup[Math.min(lineup.length-1,Math.max(0,Math.floor(e.clientX/innerWidth*lineup.length)))]
+ const dragging=()=>gesture?.mode==='drag'
+ function startDrag(g){
+  if(g.mode||gesture!==g)return
+  g.mode='drag'
+  if(state.route==='walk')controls.routeTo('still')
+  document.body.classList.add('petHeld')
+  send('grab',{x:g.x,y:g.y})
  }
- view.onpointercancel=()=>{firstX=null}
- view.onpointerup=e=>{
-  firstX=null
-  if(through||moved||now-lastPat<.24)return
-  if(naps.active){naps.react('wake');heldTill=now+5;return}
-  const variant=(character.patKind??index)%3
-  character.patKind=(variant+1)%3;character.patAt=now
-  character.poke(now,character.patKind,0)
-  character.patStreak=now-lastPat<3.75?(character.patStreak||0)+1:0
-  if(now-character.lastPatBond>=6){recall(character,'在桌面陪你工作',2);character.lastPatBond=now}
-  const choices=character.patStreak>=2?repeatLines[index]:character.working?busyLines[index]:touchLines[index][character.patKind]
-  line=choices[Math.floor(Math.random()*choices.length)]
-  lastPat=now;heldTill=now+3.4
+ function press(e){
+  if(gesture||state.through||e.button!==0)return
+  controls.options(false)
+  const handle=e.target.closest('.petBadge')
+  const g=gesture={i:handle?Number(handle.dataset.member):forSlot(e),pointer:e.pointerId,
+   handle:!!handle,x:e.clientX,y:e.clientY,px:e.screenX,py:e.screenY,at:e.timeStamp,mode:null}
+  e.currentTarget.setPointerCapture(g.pointer)
+  if(handle)startDrag(g)
+  else g.timer=setTimeout(()=>startDrag(g),220)
  }
- view.onwheel=e=>{if(!through)send('size',Math.sign(-e.deltaY))}
- window.addEventListener('keydown',e=>{if(e.key==='Escape')send('back');if(e.key==='ArrowRight')cycle(1);if(e.key==='ArrowLeft')cycle(-1)})
+ function move(e){
+  const g=gesture
+  if(!g||g.pointer!==e.pointerId)return
+  const dx=e.screenX-g.px,dy=e.screenY-g.py
+  if(!g.mode){
+   const x=Math.abs(e.clientX-g.x),y=Math.abs(e.clientY-g.y)
+   if(Math.max(x,y)<5)return
+   if(x>y*1.3&&!e.shiftKey)g.mode='rotate'
+   else startDrag(g)
+  }
+  if(dragging())grip.pull(dx,dy,(e.timeStamp-g.at)/1000)
+  else residents[g.i].angle+=dx*.018
+  g.px=e.screenX;g.py=e.screenY;g.at=e.timeStamp
+ }
+ function release(e){
+  const g=gesture
+  if(!g||e.pointerId!=null&&g.pointer!==e.pointerId)return
+  clearTimeout(g.timer);gesture=null
+  document.body.classList.remove('petHeld')
+  if(g.mode==='drag'){send('drop');heldTill=now+3;return}
+  if(e.type!=='pointerup'||state.through||g.mode||g.handle)return
+  const u=residents[g.i]
+  if(!u||now-u.lastPat<.24)return
+  if(naps.active?.id===g.i){naps.react('wake');heldTill=now+5;return}
+  const variant=(u.patKind??g.i)%3
+  u.patKind=(variant+1)%3;u.patAt=now
+  u.poke(now,u.patKind,0)
+  u.patStreak=now-u.lastPat<3.75?(u.patStreak||0)+1:0
+  if(now-u.lastPatBond>=6){recall(u,'在桌面陪你工作',2);u.lastPatBond=now}
+  const choices=u.patStreak>=2?repeatLines[g.i]:u.working?busyLines[g.i]:touchLines[g.i][u.patKind]
+  u.line=choices[Math.floor(Math.random()*choices.length)]
+  u.lastPat=now;heldTill=now+3.4
+ }
+ for(const surface of [view,controls.bar]){
+  surface.onpointerdown=press;surface.onpointermove=move
+  surface.onpointerup=surface.onpointercancel=surface.onlostpointercapture=release
+ }
+ window.addEventListener('blur',release)
+ view.onwheel=e=>{if(!state.through&&!gesture)send('size',Math.sign(-e.deltaY))}
  async function poll(){
   try{
    const data=await host.tasks()
-   if(!data?.ready){jobs=[];seats.clear();return}
-   const tasks=data.tasks||[]
-   const old=jobs.find(a=>a.i===index)
-   const end=old&&data.recent?.find(e=>e.key===old.key&&e.time>=old.start)
-   if(end&&end.result!=='cancel'){
-    signal=end.result==='done'?'完成啦！':'这次没跑通…'
-    signalUntil=heldTill=now+2.8
-    if(end.result==='done')character.poke(now,4,0)
+   if(!data)return
+   tasks=data.tasks||[]
+   for(const old of jobs){
+    if(!lineup.includes(old.i))continue
+    const end=data.recent?.find(e=>e.key===old.key&&e.time>=old.start)
+    if(!end||end.result==='cancel')continue
+    const u=residents[old.i]
+    u.signal=end.result==='done'?'完成啦！':'这次没跑通…'
+    u.signalUntil=now+2.8;heldTill=Math.max(heldTill,u.signalUntil)
+    if(end.result==='done')u.poke(now,4,0)
    }
-   for(const k of seats.keys())if(!tasks.some(a=>a.key===k))seats.delete(k)
-   const order=[6,1,5,2,3,4,0,7]
-   for(const task of tasks){
-    const open=order.find(i=>![...seats.values()].includes(i))
-    if(!seats.has(task.key)&&open!==undefined)seats.set(task.key,open)
+   seats=assignSeats(tasks,seats,data.bindings,data.members)
+   const alert=tasks.find(a=>isUrgent(a)&&seats.has(a.key)&&!jobs.some(j=>j.key===a.key&&j.stage===a.stage))
+   jobs=tasks.filter(a=>seats.has(a.key)).map(a=>({i:seats.get(a.key),stage:a.stage,
+    sourceName:a.sourceName,key:a.key,start:a.start,urgent:isUrgent(a)}))
+   if(alert){
+    const i=seats.get(alert.key)
+    if(state.auto&&now>=heldTill&&!gesture){
+     desired=i;due=now+13;turn=jobs.findIndex(j=>j.i===i)
+    }
+    residents[i]?.poke(now,3,0)
    }
-   const attention=tasks.find(a=>a.stage?.startsWith('等待你')&&seats.has(a.key)&&!jobs.some(j=>j.key===a.key&&j.stage===a.stage))
-   if(auto&&attention&&now>=heldTill){
-    switchTo(seats.get(attention.key));due=now+13
-    turn=tasks.indexOf(attention)
-   }
-   jobs=tasks.filter(a=>seats.has(a.key)).map(a=>({i:seats.get(a.key),stage:a.stage,sourceName:a.sourceName,key:a.key,start:a.start}))
-   const next=jobs.find(a=>a.i===index)
-   if(next?.stage?.startsWith('等待你')&&old?.stage!==next.stage)character.poke(now,3,0)
-  }catch{}finally{setTimeout(poll,950)}
+   if(!gesture)refresh()
+   counts()
+  }catch{ /* Retry on the next poll if a reader is restarting. */ }
+  finally{setTimeout(poll,950)}
  }
  poll()
- function loop(wall){
-  requestAnimationFrame(loop)
-  if(!first&&wall-then<(eco?77:32))return
-  const dt=Math.min(.1,(wall-then)/1000);then=wall;now+=dt
-  if(auto&&!naps.active&&desired===index&&jobs.length&&now>heldTill&&(now>=due||!jobs.some(j=>j.i===index))){
-   turn=(turn+1)%jobs.length;switchTo(jobs[turn].i);due=now+13
+ const idleLabels=['查书目','发呆','看电影','想事情','翻书','喝茶','喝咖啡','阅读']
+ const idleActions=['files','think','watch','think','read','coffee','coffee','files']
+ let previousNap=null
+ function speak(u,job,route){
+  if(job||route!=='still'||now-u.lastPat<3.2||now<u.signalUntil||u.i!==index){
+   u.quipTo=0;u.quipDue=now+8
   }
-  const job=jobs.find(j=>j.i===index)
-  const u=character
-  const work=u.working=!!job
-  u.taskCue=job?.stage?.startsWith('等待你')?'wait':job?.stage==='遇到错误'?'error':''
-  const type=work?'code':(['files','think','watch','think','read','coffee','coffee','files'][index])
-  u.seat+=((+work)-u.seat)*(1-Math.exp(-dt*6))
-  naps.step(now,mayDoze(job)&&u.seat>.94?[{id:index,key:job.key}]:[],maySleep)
-  const frame=naps.frame(index),lid=table.userData.lid
-  u.nap(frame)
-  lid.rotation.x=.35+.75*frame.lean
-  lid.position.y=.787+.135*Math.cos(lid.rotation.x)
-  lid.position.z=.57+.135*Math.sin(lid.rotation.x)
-  deskAngle+=((work?(naps.active?.phase==='sleep'?.75:naps.active ? .42:1.09):0)-deskAngle)*(1-Math.exp(-dt*6.5))
-  u.top.rotation.y=angle+deskAngle;u.heading=u.top.rotation.y
-  table.visible=work;table.rotation.y=u.heading
-  const eyes=attend(u,residents,now,dt,type,index)
-  u.pose(now,type,0,0,u.seat,0,false)
-  if(!naps.active){u.neck.rotation.x+=eyes.nod;u.neck.rotation.y+=eyes.turn-.12*u.seat}
-  snooze.draw(cam,u,index)
-  info.classList.toggle('working',work)
-  if(work||now-lastPat<3.2||now<signalUntil){quipTo=0;quipDue=now+8}
-  if(talk&&now>=quipDue){
-   quip=nextQuip(index);quipTo=now+5.4;quipDue=now+(talk===1?65:23)+Math.random()*9
+  if(talk&&now>=u.quipDue){
+   u.quip=nextQuip(u.i);u.quipTo=now+5.4
+   u.quipDue=now+(talk===1?65:23)+Math.random()*9
    u.say(now,2.3)
   }
-  const source=job?.sourceName
-  const phrase=now<quipTo
-  info.classList.toggle('saying',phrase)
-  const tooltip=job?source+' · '+job.stage+' · 按住拖动':'按住拖动桌宠'
-  if(info.title!==tooltip)info.title=tooltip
-  const status=phrase?quip:now<signalUntil?signal:now-lastPat<3.2?line:job?(source&&source!=='Codex'?source+' · ':'')+job.stage:['查书目','发呆','看电影','想事情','翻书','喝茶','喝咖啡','阅读'][index]
-  if(info.lastChild.textContent!==status)info.lastChild.textContent=status
+  const phrase=now<u.quipTo,source=job?.sourceName
+  const standby=route==='walk'?speed?'散步':'等你一起走':route==='sit'?'靠窗小坐':idleLabels[u.i]
+  const status=phrase?u.quip:now<u.signalUntil&&!job?.urgent?u.signal:now-u.lastPat<3.2&&!job?.urgent?u.line:
+   job?(source&&source!=='Codex'?source+' · ':'')+job.stage:standby
+  controls.status(u.i,job,status,phrase)
+ }
+ function pose(u,slot,frame,dt){
+  const route=state.route,walking=route==='walk',sit=route==='sit'
+  const job=jobs.find(j=>j.i===u.i)
+  u.working=!!job
+  u.taskCue=job?.stage?.startsWith('等待你')?'wait':job?.stage==='遇到错误'?'error':''
+  const work=!!job&&route==='still'&&!frame.airborne
+  const seated=work||sit&&!frame.airborne
+  const type=frame.airborne||walking?'walk':sit?'watch':work?'code':idleActions[u.i]
+  u.seat+=(Number(seated)-u.seat)*(1-Math.exp(-dt*10))
+  const nap=naps.frame(u.i)
+  u.nap(nap)
+  const dest=walking?(speed?speed*1.23:0):work?(nap.phase==='sleep'?.75:nap.phase!=='idle'?.42:1.09):0
+  const rotation=u.angle+(walking?.26:0)+dest-u.heading
+  u.heading+=Math.atan2(Math.sin(rotation),Math.cos(rotation))*(1-Math.exp(-dt*10))
+  u.top.rotation.y=u.heading
+  u.top.position.x=(slot-(lineup.length-1)/2)*gap
+  if(work){
+   const table=desks[slot]??=desk(scene)
+   const lid=table.userData.lid
+   table.visible=true;table.position.x=u.top.position.x;table.rotation.y=u.heading
+   lid.rotation.x=.35+.75*nap.lean
+   lid.position.y=.787+.135*Math.cos(lid.rotation.x)
+   lid.position.z=.57+.135*Math.sin(lid.rotation.x)
+  }
+  const gaze=attend(u,residents,now,dt,type,index)
+  const pace=walking&&speed&&!frame.airborne?.82:0
+  u.step+=dt*8.4*pace
+  u.pose(now,type,pace,u.step,u.seat,0,false)
+  if(nap.phase==='idle'){
+   u.neck.rotation.x+=gaze.nod;u.neck.rotation.y+=gaze.turn-.12*u.seat
+   gripPose(u,frame,now,sit?u.seat:0)
+  }
+  if(sit||frame.airborne){
+   for(const o of u.top.children)if(o.isMesh&&o.material?.polygonOffset)o.visible=false
+  }
+  speak(u,job,route)
+ }
+ function loop(wall){
+  requestAnimationFrame(loop)
+  if(document.hidden&&!first)return
+  if(!first&&wall-then<(gesture?22:optics.frame))return
+  const dt=Math.min(.1,Math.max(0,(wall-then)/1000));then=wall;now+=dt
+  if(state.auto&&!gesture&&!naps.active&&desired===index&&jobs.length&&now>heldTill&&(now>=due||!jobs.some(j=>j.i===index))){
+   turn=(turn+1)%jobs.length;switchTo(jobs[turn].i);due=now+13
+  }
+  const frame=grip.step(dt,dragging())
+  const candidates=state.route==='still'&&!frame.airborne?
+   jobs.filter(j=>lineup.includes(j.i)&&mayDoze(j)&&residents[j.i].seat>.94).map(j=>({id:j.i,key:j.key})):[]
+  naps.step(now,candidates,maySleep)
+  const nap=naps.active
+  if(nap&&nap!==previousNap)host.work?.('nap',nap.id)
+  previousNap=nap
+  for(const table of desks)if(table)table.visible=false
+  for(let i=0;i<lineup.length;i++)pose(residents[lineup[i]],i,frame,dt)
+  if(nap){
+   const slot=lineup.indexOf(nap.id)
+   snooze.draw(cam,residents[nap.id],nap.id)
+   const panel=document.getElementById('napPanel')
+   panel.style.left=(slot+.5)/lineup.length*100+'%'
+  }else snooze.hide()
   gl.render(scene,cam)
-  if(first){first=false;send('ready');document.body.classList.add('welcome');setTimeout(()=>document.body.classList.remove('welcome'),3700)}
+  if(first){
+   first=false;send('ready');document.body.classList.add('welcome')
+   setTimeout(()=>document.body.classList.remove('welcome'),3700)
+  }
  }
  requestAnimationFrame(loop)
 }

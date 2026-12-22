@@ -1,5 +1,6 @@
 import {nextQuip} from './banter'
 import {aside,recall} from './housemates.js'
+import {calendar} from './routine.js'
 import {Vector3,MathUtils} from 'three'
 import {idleLines,touchLines,repeatLines,busyLines,roomLines,dreams,plays} from './dialogue'
 
@@ -35,6 +36,25 @@ export function leisure(people,avatar,select,dismiss,board){
  const panel=$('chatPanel'),btn=$('chatButton'),log=$('chatLog'),stage=$('speech')
  let freq=initial(),now=0,next=1.7,series=null,lastPair='',cutoff=0,lastSpeaker=-1
  let event=null,nextStory=freq===1?95:42
+ let nextClock=4,nextLate=32,celebrated=0
+ function dayLine(){
+  const day=calendar(new Date())
+  const free=people.filter(available)
+  if(day.day!==celebrated&&free.length&&(day.festival||day.birthday>=0)){
+   const host=day.birthday<0?any(free):free.find(u=>u.i!==day.birthday)
+   if(!host)return
+   const line=day.festival?day.festival+'快乐！窗前的彩灯已经挂好啦。':people[day.birthday].name+'，今天是你的公寓生日，快来许愿！'
+   speak(host,line,4.1);recall(host,line);celebrated=day.day
+   return true
+  }
+  if(day.late&&now>=nextLate&&board.busy.size){
+   const host=free.find(u=>u.i===1)||free[0]
+   if(!host)return
+   nextLate=now+360+chance()*240
+   speak(host,host.i===1?'主人，再不睡觉，明天的咖啡机都要申请劳动仲裁了。':'这个点还在工作？记得看看窗外，歇一下眼睛。',5)
+   return true
+  }
+ }
  function story(manual=true){
   if(event&&!event.ended)return '小剧场正在进行 · '+event.title
   const m=people.requestStory()
@@ -170,7 +190,7 @@ export function leisure(people,avatar,select,dismiss,board){
  function tick(t,focus){
   now=t
   for(const [i,s] of actual){
-   if(s.until<=t||(!s.touch&&!s.quoted&&(people[i].working||people[i].trip)))clear(i)
+   if(s.until<=t||(!s.touch&&!s.quoted&&(people[i].working&&!s.work||people[i].trip||!!people[i].taskCue)))clear(i)
    else s.el.classList.toggle('out',s.until-t<.25)
   }
   if(event?.ended){event=null;hush();next=now+1}
@@ -179,6 +199,16 @@ export function leisure(people,avatar,select,dismiss,board){
   }
   if(event){act();return}
   if(!freq||now<cutoff)return
+  if(!series&&!actual.size&&now>=nextClock){
+   nextClock=now+3
+   if(dayLine()){next=now+delay()+3;return}
+   const worker=people.find(u=>u.workRemark&&!u.dozing&&!u.trip&&!u.taskCue)
+   if(worker){
+    speak(worker,worker.workRemark,3.65)
+    actual.get(worker.i).work=true
+    worker.workRemark='';next=now+delay()+2;return
+   }
+  }
   if(series){
    const {a,b}=series
    if(!available(a)||!available(b)||!closeEnough(a,b)){hush();next=t+1.2}

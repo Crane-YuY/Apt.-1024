@@ -1,4 +1,6 @@
 import {Vector3} from 'three'
+import {assignSeats,isUrgent,order} from './assign.js'
+import {setupWorkTabs} from './work-tabs.js'
 
 const $=id=>document.getElementById(id)
 const put=(el,value)=>{if(el.textContent!==value)el.textContent=value}
@@ -16,7 +18,6 @@ function setting(key,next){
 export function includeTaskText(){
  try{return localStorage.getItem('studio.covered')==='false'}catch{return false}
 }
-const order=[6,1,5,2,3,4,0,7]
 const demo=['查找索引','检索资料','运行测试','画流程图','梳理方案','检查界面','编写代码','核对文档']
 const origins={terminal:'终端',files:'项目',editor:'编辑器',codex:'Codex',page:'本页'}
 const dotPath='M6 6h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3ZM12 6V3M9 11v3m6-3v3'
@@ -27,7 +28,9 @@ const compact=(s,n)=>{const chars=Array.from(s);return chars.length>n?chars.slic
 export function activityUI(people,avatar,select,dismiss){
  const panel=$('taskPanel'),btn=$('tasksButton'),list=$('activityList')
  let covered=!includeTaskText(),muted=setting('muted'),selected='',current=[],last='',status='',mode='',lastInput,lastSecond=0,info={}
- const workers=new Map(),memory=new Map(),point=new Vector3()
+ const workers=new Map(),point=new Vector3()
+ const tabs=setupWorkTabs(people,avatar)
+ let memory=new Map()
  let busy=new Set(),assigned=[],byKey=new Map(),measure=[]
  const nodes=people.map((u,i)=>{
   const b=make('button','taskBubble')
@@ -45,10 +48,11 @@ export function activityUI(people,avatar,select,dismiss){
  prefs()
  $('showBubbles').onclick=()=>{muted=!muted;setting('muted',muted);prefs();last=''}
  $('hideText').onclick=()=>{covered=!covered;setting('covered',covered);prefs();last=''}
- btn.onclick=()=>panel.hidden?open(''):dismiss()
+ btn.onclick=()=>panel.hidden?open(current.find(isUrgent)?.key||''):dismiss()
  function open(key){
   dismiss()
   selected=key;panel.hidden=false;btn.setAttribute('aria-expanded','true')
+  tabs.live()
   paint()
   const el=list.querySelector('.highlight')
   list.scrollTop=el?Math.max(0,el.offsetTop-list.offsetTop-10):0
@@ -84,9 +88,22 @@ export function activityUI(people,avatar,select,dismiss){
    list.append(make('strong','noTasks',mode==='idle'?'大家正在休息':'暂时没有工作'))
    list.append(make('p','taskHint',!enabled.length?'点「任务来源」勾选要联动的工具。':info.ready?'在已选工具里发起任务，住户就会去工作。每个对话或子代理分配一人。':'暂时没有可读取的本地记录。点「任务来源」查看各工具状态。'))
   }
-  current.forEach(task=>{
+  const attention=current.filter(isUrgent)
+  const queued=mode==='idle'?[]:current.filter(a=>!workers.has(a.key))
+  const deferred=queued.filter(a=>!isUrgent(a))
+  const normal=current.filter(a=>!isUrgent(a)&&(mode==='idle'||workers.has(a.key)))
+  function drawGroup(items,label,style){
+   if(items.length&&label)list.append(make('h3','wbGroup '+style,label+' · '+items.length))
+   items.forEach(drawTask)
+  }
+  drawGroup(attention,'需要你处理','alert')
+  drawGroup(deferred,'待办白板','queue')
+  drawGroup(normal,attention.length||deferred.length?(mode==='idle'?'休息中':'正在值班'):'','')
+  function drawTask(task){
    const i=workers.get(task.key),who=people[i]
    const card=make('div','taskItem'+(selected===task.key?' highlight':''))
+   if(isUrgent(task))card.classList.add('wbUrgent')
+   if(mode!=='idle'&&!who)card.classList.add('wbQueued')
    const row=make('div','taskWho')
    const group=task.kind==='agent'
    const par=group?byKey.get(task.parent):null
@@ -109,8 +126,19 @@ export function activityUI(people,avatar,select,dismiss){
    if(task.source==='codex'&&!covered)text.firstChild.prepend('Codex · ')
    if(par)card.append(make('div','parentLine','来自 '+(people[workers.get(par.key)]?.name||'主对话')+(covered?'':' · '+title(par))))
    if(!covered&&task.progress)card.append(make('p','taskProgress',task.progress))
+   if(task.canOpen&&window.cabin.openTask){
+    const jump=make('button','wbJump','打开原会话 ↗')
+    jump.onclick=async()=>{
+     jump.disabled=true
+     try{
+      if(!await window.cabin.openTask(task.key))throw Error()
+     }catch{jump.textContent='未能打开，请在原工具查看'}
+     finally{jump.disabled=false}
+    }
+    card.append(jump)
+   }
    list.append(card)
-  })
+  }
   times();list.scrollTop=scroll
  }
  function sync(data,input,manual){
@@ -130,14 +158,7 @@ export function activityUI(people,avatar,select,dismiss){
    current.push({kind:'input',key:'typing',title:name+'联动',stage:'编写代码'})
   }
   byKey=new Map(current.map(j=>[j.key,j]))
-  for(const [k] of memory)if(!byKey.has(k))memory.delete(k)
-  const taken=new Set(memory.values())
-  for(const {key} of current){
-   if(memory.has(key))continue
-   const free=order.find(i=>!taken.has(i))
-   if(free==null)break
-   taken.add(free);memory.set(key,free)
-  }
+  memory=assignSeats(current,memory,data.bindings,data.members)
   workers.clear()
   if(manual!=='idle')for(const [k,i] of memory)workers.set(k,i)
   assigned=people.map(()=>null)
@@ -148,7 +169,20 @@ export function activityUI(people,avatar,select,dismiss){
   status=manual==='work'?'工作中':!busy.size?'休闲中':tasks.length?(new Set(tasks.map(t=>t.source)).size===1?(tasks[0].sourceName||'Codex')+' · ':'')+busy.size+' 人工作':current[0].title.replace('联动',' 联动中')
   put($('tasksCount'),String(current.length))
   btn.classList.toggle('hasTasks',!!current.length)
-  btn.title=tasks.length?'工作动态 · '+tasks.length+' 个本机任务':'工作动态'
+  const attention=tasks.filter(isUrgent)
+  const failed=attention.filter(a=>a.stage==='遇到错误').length
+  const pending=attention.length-failed
+  const badge=[pending&&pending+' 待处理',failed&&failed+' 出错'].filter(Boolean).join(' · ')
+  const mini=$('miniStatus')
+  btn.title=badge|| (tasks.length?'工作动态 · '+tasks.length+' 个本机任务':'工作动态')
+  btn.classList.toggle('needsAction',!!badge)
+  btn.setAttribute('aria-label',badge?'查看工作动态，'+badge:'查看工作动态')
+  if(mini){
+   mini.title=badge||'打开工作动态'
+   if(badge)mini.dataset.attention=attention.length+' 项待处理'
+   else delete mini.dataset.attention
+   mini.setAttribute('aria-label',btn.getAttribute('aria-label'))
+  }
   nodes.forEach((b,i)=>{
    const t=assigned[i]
    b.hidden=!t||muted
@@ -234,5 +268,5 @@ export function activityUI(people,avatar,select,dismiss){
    b.style.setProperty('--length',Math.min(Math.hypot(dx,dy),144)+'px')
   }
  }
- return {sync,draw,assignment:i=>assigned[i],seats:()=>[...workers].filter(([k])=>['agent','thread'].includes(byKey.get(k)?.kind)),stage:i=>assigned[i]?.stage,get areas(){return areas},get busy(){return busy},get status(){return status},has:i=>busy.has(i)&&!muted}
+ return {sync,draw,open,assignment:i=>assigned[i],seats:()=>[...workers].filter(([k])=>['agent','thread'].includes(byKey.get(k)?.kind)),stage:i=>assigned[i]?.stage,get areas(){return areas},get busy(){return busy},get status(){return status},has:i=>busy.has(i)&&!muted}
 }

@@ -1,0 +1,47 @@
+#comfort #weather button{padding:0 4px}
+#comfort #weather button{padding:0 4px}
+#comfort #openStudio{display:flex;width:100%;justify-content:space-between;gap:6px;background:#ecebdc;margin:7px 0 14px;color:var(--olive);font-weight:700}
+#comfort #openStudio span{font-size:11px;font-weight:500;opacity:.85}
+#studioSettings{position:fixed;top:42px;right:10px;z-index:31;max-height:calc(100dvh - 52px);width:min(360px,calc(100vw - 20px));font-size:13px;line-height:1.6;padding:0 16px 14px;color:var(--ink);overflow:auto}
+#studioSettings :where(header,nav,.version,.segments,.places,.modelInfo,#modelFaces){display:flex;align-items:center;gap:6px;justify-content:space-between}
+#studioSettings header{position:sticky;top:0;background:var(--cream);padding:12px 0 8px;z-index:1}
+#studioSettings header strong{font-size:15px}
+#studioSettings header button{font:22px/1 sans-serif;padding:0;width:28px;height:28px;border-radius:50%}
+#studioSettings button,#studioSettings select{height:33px;color:inherit;min-width:0;background:#a0917517;border-radius:9px;font-weight:560;font-size:12px;padding:0 11px;justify-content:center}
+#studioSettings nav{border-bottom:1px solid #987c5530;padding-bottom:11px;margin-bottom:14px}
+#studioSettings :where(nav,.segments) button,#studioSettings select{flex:1;padding:0 5px}
+#studioSettings button:hover{background:#88734e25}
+#studioSettings [aria-pressed=true]:not(#modelFaces button),#studioSettings .brand{background:var(--olive);color:var(--cream)}
+#studioSettings button:disabled{opacity:.47;cursor:default}
+#studioSettings button:focus-visible,#studioSettings select:focus-visible{outline:2px solid #c08d55}
+#studioSettings p,#studioSettings small,#modelState{font-weight:400;color:var(--warm);font-size:12px;line-height:1.65}
+#studioSettings h3{font-size:13px;margin:14px 0 7px}
+#studioSettings p{margin:7px 0 12px}
+#studioSettings .version{margin-top:10px}
+#systemFlags button{display:flex;width:100%;height:auto;gap:6px;text-align:left;justify-content:space-between;padding:7px;background:transparent;border-top:1px solid #987c5525;border-radius:0;font-size:13px;line-height:1.6}
+#systemFlags small{display:block;font-size:11px}
+#systemFlags i{border-radius:16px;background:#d2cec1;width:32px;height:19px;padding:3px}
+#systemFlags i:before{content:'';display:block;border-radius:50%;background:white;width:13px;height:13px;transition:transform .15s}
+#systemFlags [aria-checked=true] i{background:#54725a}
+#systemFlags [aria-checked=true] i:before{transform:translateX(13px)}
+#studioSettings .wide{width:100%;margin:4px 0}
+#studioSettings #modelFaces{gap:3px;margin:10px 0 12px}
+#studioSettings #modelFaces button{width:11.4%;height:auto;aspect-ratio:1;border-radius:50%;padding:0}
+#modelFaces [aria-pressed=true]{outline:2px solid #b27b38}
+#modelFaces .avatar{height:100%;width:100%;border-radius:50%;margin:0}
+#floorPlan{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:6px;border-radius:12px;background:#92784c14;margin-bottom:10px}
+#studioSettings #floorPlan button{height:44px;background-color:#d8c19b50}
+#studioSettings #floorPlan [aria-pressed=true]{background-color:#597457}
+#studioSettings select{border:1px solid #a0917533;outline:none}
+#studioSettings output:not(:empty){display:block;background:#ede8d5;color:#624924;padding:8px 12px;font-size:12px;border-radius:9px;margin-top:9px}
+@media(max-width:560px),(max-height:490px){
+ #studioSettings{top:35px;max-height:calc(100dvh - 41px);padding:0 11px 9px}
+ #studioSettings header{padding:5px 0}
+ #studioSettings nav{margin-bottom:6px;padding-bottom:5px}
+ #studioSettings h3{margin:8px 0}
+ #comfort #weather span{padding-right:0}
+}
+#comfort #diary{margin:0 0 10px;padding:6px 10px;background:#88734e0d;border-radius:9px}
+#diary summary{cursor:pointer;color:var(--olive);font-weight:600}
+#comfort #closeFriends{margin:8px 0 2px}
+#diary ul{padding-left:17px;margin:5px 0 3px;line-height:1.7;font-size:12px;color:var(--warm)}

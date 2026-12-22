@@ -50,7 +50,7 @@ const minW=320,minH=224
 const isSmall=b=>b.width<740||b.height<535
 let config={pinned:false,normal:null,mini:null,compact:false,maximized:false}
 try{Object.assign(config,JSON.parse(fs.readFileSync(prefs,'utf8')))}catch{}
-let buddy,win,monitor,saveTimer,changing=false,rendered=false
+let buddy,win,monitor,log,services,saveTimer,changing=false,rendered=false
 const page=path.join(__dirname,'index.html')
 const url=pathToFileURL(page).href
 function frame(){
@@ -126,7 +126,15 @@ async function ready(){
  Menu.setApplicationMenu(null)
  const {createHub}=await import('./source-hub.mjs')
  const home=process.env.AI_APARTMENT_TEST==='1'&&path.isAbsolute(process.env.AI_APARTMENT_PROFILE||'')?process.env.AI_APARTMENT_PROFILE:homedir()
- monitor=createHub({data,home,codexHome:process.env.CODEX_HOME||path.join(home,'.codex')})
+ const testing=process.env.AI_APARTMENT_TEST==='1'
+ const {shell}=require('electron')
+ let links=false
+ if(process.platform==='win32'&&!testing){
+  // Microsoft Store protocol handlers can report a generic Windows launcher name.
+  try{links=!!app.getApplicationNameForProtocol('codex://')}catch{}
+ }
+ monitor=createHub({data,home,links,codexHome:process.env.CODEX_HOME||path.join(home,'.codex')})
+ log=require('./work-log.cjs')({monitor,data})
  session.defaultSession.setPermissionRequestHandler((_wc,_permission,answer)=>answer(false))
  session.defaultSession.setPermissionCheckHandler(()=>false)
  const startSmall=!!config.compact
@@ -144,6 +152,23 @@ async function ready(){
  win.webContents.on('will-navigate',e=>e.preventDefault())
  win.webContents.on('will-attach-webview',e=>e.preventDefault())
  buddy=require('./companion.cjs')(win,config,page,save,updateThrottle)
+ services=require('./services.cjs').desktopServices({win,data,restore,monitor,updateThrottle,save,testing})
+ const wardrobe=require('./custom-model.cjs').wardrobe(data,win)
+ ipcMain.handle('cabin:options',(e,a,v)=>trusted(e)?services.options(a,v):null)
+ ipcMain.handle('cabin:wardrobe',(e,a,i)=>{
+  if(!trusted(e)&&!(a==='read'&&buddy.matches(e)))return null
+  return wardrobe(a,i)
+ })
+ ipcMain.handle('cabin:work',(e,a,v)=>{
+  if(!trusted(e)&&!(a==='nap'&&buddy.matches(e)))return null
+  return log.request(a,v)
+ })
+ ipcMain.handle('cabin:open-task',async(e,key)=>{
+  if(!trusted(e)||!links)return false
+  const id=monitor.locate(key)
+  if(!id)return false
+  try{await shell.openExternal('codex://threads/'+id);return true}catch{return false}
+ })
  const ids=require('./residents.json')
  ipcMain.handle('cabin:mesh',async(e,index,level)=>{
   if(!trusted(e)&&!buddy.matches(e))return null
@@ -157,11 +182,11 @@ async function ready(){
  })
  ipcMain.handle('cabin:tasks',(e,includeText)=>{
   if(!trusted(e)&&!buddy.matches(e))return null
-  return monitor.snapshot(trusted(e)&&includeText===true)
+  return log.attach(monitor.snapshot(trusted(e)&&includeText===true))
  })
  ipcMain.handle('cabin:sources',(e,ids,includeText)=>{
   if(!trusted(e))return null
-  try{return monitor.configure(ids,includeText===true)}catch{return null}
+  try{return log.attach(monitor.configure(ids,includeText===true))}catch{return null}
  })
  ipcMain.handle('cabin:inbox',async e=>{
   if(!trusted(e))return false
@@ -193,7 +218,7 @@ async function ready(){
 if(!app.requestSingleInstanceLock()){app.quit()}else{
  app.on('second-instance',restore)
  app.on('window-all-closed',()=>app.quit())
- app.on('before-quit',()=>{monitor?.close()})
+ app.on('before-quit',()=>{services?.close();log?.close();monitor?.close()})
  app.whenReady().then(ready).catch(err=>{
   fs.writeFileSync(path.join(data,'启动错误.txt'),String(err?.stack||err));app.quit()
  })

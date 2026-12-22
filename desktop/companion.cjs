@@ -4,19 +4,25 @@ const path=require('node:path')
 const {pathToFileURL}=require('node:url')
 module.exports=function companion(win,config,file,save,throttle){
  let pet,tray,hotTimer,timeout,start,pending=false,pass=false,inside=false,closing=false
+ let route='still',count=1,lowPower=false,mover=null,grab=null,direction=-1,walking=0,held=false
+ let edgeX=0,lastStep=0
  const notify=()=>{if(!win.isDestroyed())win.webContents.send('cabin:companion',!!pet&&pet.isVisible())}
  function matches(e){
   return !!pet&&!pet.isDestroyed()&&pet.webContents===e.sender&&e.senderFrame===e.sender.mainFrame&&e.senderFrame.url===pathToFileURL(file).href+'#pet'
  }
  function returnHome(){
   if(!pet)return
+  store()
   const old=pet
   pet=null
   if(!old.isDestroyed())old.destroy()
   finish()
  }
  function finish(){
-  pending=false;clearInterval(hotTimer);clearTimeout(timeout)
+  pending=false;clearInterval(hotTimer);clearTimeout(timeout);clearInterval(mover)
+  grab=null;held=false;walking=0;count=1;route='still'
+  screen.removeListener('display-removed',reflow)
+  screen.removeListener('display-metrics-changed',reflow)
   if(tray){tray.destroy();tray=null}
   if(closing||win.isDestroyed())return
   win.show();throttle();notify();save()
@@ -48,14 +54,68 @@ module.exports=function companion(win,config,file,save,throttle){
   mouse();rebuildTray();save()
  }
  function geometry(size,anchor){
-  const w=[194,250,316,390][size],h=Math.round(w*1.29)
+  const base=[194,250,316,390][size]||250
   const a=screen.getDisplayMatching(anchor).workArea
-  const x=anchor.x+Math.round((anchor.width-w)/2),y=anchor.y+anchor.height-h
+  const w=Math.min(a.width,Math.round(base*(1+.81*(count-1))))
+  const h=Math.min(a.height,Math.round(base*1.29))
+  const x=anchor.x+Math.round((anchor.width-w)/2)
+  const y=route==='walk'?a.y+a.height-h:anchor.y+anchor.height-h
   return {x:Math.max(a.x,Math.min(x,a.x+a.width-w)),y:Math.max(a.y,Math.min(y,a.y+a.height-h)),width:w,height:h}
  }
  function store(){
   if(!pet||pet.isDestroyed()||!pet.isVisible())return
   config.petRect=pet.getBounds();save()
+ }
+ // Work-area coordinates are Electron DIPs. No window titles, pixels or other applications are read.
+ function speed(v){
+  if(walking===v)return
+  walking=v;pet?.webContents.send('cabin:motion',v)
+ }
+ function step(){
+  if(!pet||!pet.isVisible())return
+  const now=Date.now(),dt=Math.max(0,Math.min(100,now-lastStep))*.001
+  lastStep=now
+  if(grab){
+   if(now-grab.began>60000){drop();return}
+   const p=screen.getCursorScreenPoint()
+   const a=screen.getDisplayNearestPoint(p).workArea
+   const x=Math.max(a.x,Math.min(a.x+a.width-grab.w,p.x-grab.dx))
+   const y=Math.max(a.y,Math.min(a.y+a.height-grab.h,p.y-grab.dy))
+   if(x!==grab.x||y!==grab.y){
+    pet.setPosition(x,y,false)
+    grab.x=x;grab.y=y
+   }
+   return
+  }
+  if(route!=='walk'||held||pet._over&&!pass){speed(0);return}
+  const b=pet.getBounds(),a=screen.getDisplayMatching(b).workArea
+  const end=a.x+a.width-b.width
+  if(end<=a.x){speed(0);return}
+  const stride=Math.max(38,b.height*.189)
+  edgeX+=direction*dt*stride
+  if(edgeX<=a.x||edgeX>=end){
+   direction=edgeX<=a.x?1:-1;edgeX=Math.max(a.x,Math.min(end,edgeX))
+  }
+  speed(direction)
+  const x=Math.round(edgeX)
+  if(x!==b.x)pet.setPosition(x,b.y,false)
+ }
+ function motionTimer(){
+  clearInterval(mover)
+  if(grab||route==='walk')mover=setInterval(step,grab?16:lowPower?66:34)
+  if(!grab&&route!=='walk')speed(0)
+ }
+ function drop(){
+  if(!grab)return
+  grab=null
+  reflow();store()
+ }
+ function reflow(){
+  if(!pet||pet.isDestroyed()||grab)return
+  const pos=geometry(config.petSize??1,pet.getBounds())
+  pet.setMinimumSize(1,1);pet.setMaximumSize(8192,8192);pet.setBounds(pos)
+  edgeX=pos.x;lastStep=Date.now();motionTimer()
+  pet.webContents.send('cabin:layout',{count,route})
  }
  function open(input){
   if(pet)return
@@ -77,7 +137,9 @@ module.exports=function companion(win,config,file,save,throttle){
   child.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   child.webContents.on('will-navigate',e=>e.preventDefault())
   child.webContents.on('will-attach-webview',e=>e.preventDefault())
-  child.on('moved',store)
+  child.on('blur',drop)
+  screen.on('display-removed',reflow)
+  screen.on('display-metrics-changed',reflow)
   child.on('closed',()=>{if(pet===child){pet=null;finish()}})
   child.webContents.on('render-process-gone',()=>{if(pet===child)returnHome()})
   timeout=setTimeout(()=>{if(pending&&pet===child)returnHome()},40000)
@@ -89,14 +151,29 @@ module.exports=function companion(win,config,file,save,throttle){
    open(value);return
   }
   if(!matches(e))return
-  if(command==='back')return returnHome()
+  if(command==='back'||command==='workboard'){
+   returnHome()
+   if(command==='workboard'&&!win.isDestroyed())win.webContents.send('cabin:workboard')
+   return
+  }
+  if(command==='layout'&&Number.isInteger(value?.count)&&value.count>0&&value.count<=4&&['walk','sit','still'].includes(value.route)){
+   route=value.route;count=value.count;lowPower=value.lowPower===true
+   reflow();return
+  }
+  if(command==='hold'){held=!!value;return}
+  if(command==='grab'&&!grab&&!pass&&pet.isVisible()){
+   const b=pet.getBounds(),p=screen.getCursorScreenPoint()
+   const dx=value?.x,dy=value?.y
+   if(!Number.isFinite(dx)||!Number.isFinite(dy)||dx<0||dy<0||dx>b.width||dy>b.height)return
+   grab={w:b.width,h:b.height,dx:Math.round(dx),dy:Math.round(dy),began:Date.now()}
+   speed(0);motionTimer();step();return
+  }
+  if(command==='drop')return drop()
   if(command==='size'&&(value===1||value===-1)){
    const size=Math.max(0,Math.min(3,(config.petSize??1)+value))
    if(size===(config.petSize??1))return
    config.petSize=size
-   const pos=geometry(size,pet.getBounds())
-   pet.setMinimumSize(1,1);pet.setMaximumSize(2000,2000);pet.setBounds(pos)
-   store();return
+   reflow();store();return
   }
   if(command==='pass'&&tray)return toggle()
   if(command==='ready'&&pending){
@@ -108,7 +185,7 @@ module.exports=function companion(win,config,file,save,throttle){
    hotTimer=setInterval(mouse,100);mouse()
   }
  })
- win.on('close',()=>{closing=true;returnHome()})
+ win.on('close',event=>{if(!event.defaultPrevented){closing=true;returnHome()}})
  app.on('before-quit',()=>{closing=true;returnHome()})
  return {matches,returnHome}
 }

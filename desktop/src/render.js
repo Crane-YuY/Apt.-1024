@@ -143,10 +143,17 @@ export function studio(canvas){
   }`}))
  comp.frustumCulled=false
  let shadowDirty=true
- function resize(){
+ function resize(quality='high'){
+  const low=quality==='low',med=quality==='medium'
+  const resolution=Math.min(gl.capabilities.maxTextureSize,low?1024:med?2048:4096)
+  if(sh.mapSize.x!==resolution){
+   sh.map?.dispose();sh.map=null;sh.mapSize.setScalar(resolution);shadowDirty=true
+  }
+  const samples=Math.min(gl.capabilities.maxSamples,low?0:med?2:4)
+  if(rt.samples!==samples){rt.dispose();rt.samples=samples}
   const w=innerWidth,h=innerHeight,ctx=gl.getContext(),dbg=ctx.getExtension('WEBGL_debug_renderer_info')
   const software=dbg&&/swiftshader|llvmpipe|basic render/i.test(ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL))
-  const s=Math.min(Math.max(software?1:1.25,devicePixelRatio),document.body.classList.contains('eco')?1:1.8,Math.sqrt((software?1820000:3700000)/(w*h)))
+  const s=Math.min(Math.max(software?1:1.25,devicePixelRatio),low?1:med?1.3:1.8,Math.sqrt((low?980000:software?1820000:med?2300000:3700000)/Math.max(1,w*h)))
   gl.setPixelRatio(s);gl.setSize(w,h,false);rt.setSize(canvas.width,canvas.height)
  }
  function lighting(n,weather="sun"){
@@ -186,5 +193,5 @@ export function studio(canvas){
   }
   gl.clear();gl.render(comp,cam);gl.render(actors,cam)
  }
- return {cam,room,actors,resize,lighting,render,gl}
+ return {cam,room,actors,resize,lighting,render,gl,invalidate:()=>{shadowDirty=true}}
 }

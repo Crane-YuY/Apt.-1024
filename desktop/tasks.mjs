@@ -47,6 +47,22 @@ function isTest(cmd){
   return /^(?:node|python[\d.]*|bun)\s+(?:\S*[\\\/_.-])?(?:smoke|tests?|spec|e2e)(?:[_.-]\S+)(?:\s|$)/i.test(run)
  })
 }
+// Recognise only a short list of inspection commands. Do not interpret shell
+// substitutions or execute anything. Mixed/unknown commands retain the generic label.
+export function commandStage(cmd){
+ if(isTest(cmd))return '运行测试'
+ if(Array.isArray(cmd))cmd=cmd.slice(0,64).filter(x=>typeof x==='string').join(' ')
+ if(typeof cmd!=='string'||cmd.length>4096||/[<>]/.test(cmd))return '执行命令'
+ const line=cmd.replace(/['"]/g,'').replace(/^.*?\s(?:-command|-[a-z]*c|\/c)\s+/i,'')
+ let reading=false
+ for(const part of line.split(/[;&|\n]/)){
+  const statement=part.trim().replace(/^\S*[\\/]/,'').replace(/\.exe(?=\s|$)/i,'')
+  if(!statement||/^(?:cd|pwd|set-location|select-object|sort-object|format-table|format-list|out-string|wc)(?:\s|$)/i.test(statement))continue
+  if(!/^(?:get-content|get-item|get-childitem|select-string|cat|head|tail|less|more|rg|grep|ls|dir|git\s+(?:diff|log|show|status|grep|ls-files))(?:\s|$)/i.test(statement))return '执行命令'
+  reading=true
+ }
+ return reading?'读取文件':'执行命令'
+}
 function clean(raw,n){
  if(typeof raw!=='string')return ''
  let s=raw.slice(0,2600).split(/[\r\n]/).find(x=>x.trim())||''
@@ -104,9 +120,10 @@ function toolEvent(h,line,time){
  let stage=''
  if(commands.has(name)){
   const args=typeof p?.arguments==='string'?parse(p.arguments):p?.arguments
-  stage=isTest(args?.cmd??args?.command)?'运行测试':'执行命令'
+  stage=commandStage(args?.cmd??args?.command)
   if(args?.sandbox_permissions==='require_escalated')return {call,time,track:true,stage:'等待你确认',afterApproval:stage}
- }else if(questions.has(name))stage='等待你输入'
+ }else if(['read_file','list_directory','list_files','search_files'].includes(name))stage='读取文件'
+ else if(questions.has(name))stage='等待你输入'
  else if(approvals.has(name))stage='等待你确认'
  else if(name==='write_stdin')return {call,time,resumeProcess:true}
  if(stage)return {call,time,stage,track:true}
@@ -160,13 +177,13 @@ function readEvent(line){
  else if(retries.has(name))stage='正在重试'
  else if(errors.has(name))stage='遇到错误'
  else if(command||commands.has(itemType)){
-  const test=isTest(data?.command??data?.cmd??data?.argv)
+  const activity=commandStage(data?.command??data?.cmd??data?.argv)
   const complete=type==='item_completed'||/_(?:end|completed)$/.test(type)
   if(complete){
    e.commandEnd=true
-   stage=test?'检查测试结果':(command||exit!=null||status)?'检查结果':'执行命令'
+   stage=activity==='运行测试'?'检查测试结果':activity==='读取文件'?'整理资料':(command||exit!=null||status)?'检查结果':'执行命令'
   }else{
-   stage=test?'运行测试':'执行命令'
+   stage=activity
    e.track=true
   }
  }
@@ -199,7 +216,7 @@ function advance(task,e){
    task.calls.delete(e.call)
    if(e.running){task.process=prior;return}
    if(prior===task.process)task.process=null
-   stage=e.failed?'遇到错误':prior==='运行测试'?'检查测试结果':prior==='执行命令'?'检查结果':'继续处理'
+   stage=e.failed?'遇到错误':prior==='运行测试'?'检查测试结果':prior==='读取文件'?'整理资料':prior==='执行命令'?'检查结果':'继续处理'
   }
  }
  if(e.track||e.resumeProcess){
@@ -207,6 +224,7 @@ function advance(task,e){
   task.calls.set(e.call,e.afterApproval||stage)
  }else if(e.commandEnd||e.failed){
   if(e.commandEnd&&prior==='运行测试')stage='检查测试结果'
+  else if(e.commandEnd&&prior==='读取文件')stage='整理资料'
   else if(e.commandEnd&&prior==='执行命令'&&stage==='执行命令')stage='检查结果'
   task.calls.delete(e.call)
  }
@@ -427,5 +445,14 @@ export function monitorTasks(home){
  }
  const timer=setInterval(()=>refresh().catch(()=>{}),650)
  refresh().catch(()=>{})
- return {list,recent,get ready(){return ready},close(){stopped=true;watcher?.close();clearInterval(timer)}}
+ function locate(handle){
+  const {live}=state(Date.now())
+  for(const [id,s] of live)if(token(id)===handle){
+   // A child agent has no independent desktop tab. Return to its parent.
+   const target=s.parent||id
+   return /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(target)?target:null
+  }
+  return null
+ }
+ return {list,recent,locate,get ready(){return ready},close(){stopped=true;watcher?.close();clearInterval(timer)}}
 }

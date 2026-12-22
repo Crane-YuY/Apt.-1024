@@ -101,7 +101,7 @@ function skyline(c,variant) {
 
 // Screen content for the paired displays. No access to user code is needed.
 export const terminalEvents=new Map()
-function drawEditor(c,type,frame,history){
+function drawEditor(c,type,frame,history,mode){
   const busy=frame>=0, line=frame<0?1:frame+3*type
   const cobalt=busy?'#2086b0':'#385772'
   const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
@@ -156,6 +156,33 @@ function drawEditor(c,type,frame,history){
     })
     if(i===focus&&frame%2===0)rect(x-5,y-9,2,11,'#fff')
     rect(464,42+i*3,src[n].length,1.7,colors[i%5])
+  }
+  if(busy&&mode==='browse'){
+    rect(121,16,391,191,'#e6ecee');rect(121,16,391,26,'#8ba2aa')
+    rect(138,21,345,16,'#fbf9f1')
+    c.font='bold 11px monospace';txt('Search    /    references',152,33,'#31474c')
+    for(let k=0;k<4;k++){
+      const y=50+k*51-frame*8%51
+      const row=(k+Math.floor(frame*8/51))%5
+      c.save();c.beginPath();c.rect(122,42,389,166);c.clip()
+      c.font='bold 14px sans-serif'
+      txt(['Documentation','Examples','Indexes','Related topics','Changelog'][row],144,y+13,'#205877')
+      rect(144,y+21,274+20*Math.sin(row),4,'#b2c6ce')
+      rect(144,y+30,174+33*Math.cos(row),4,'#b2c6ce')
+      rect(443,y+4,48,32,['#d4aa72','#7da99a','#cf8782'][row%3]);c.restore()
+    }
+  }else if(busy&&(mode==='test'||mode==='trouble')){
+    const failed=mode==='trouble',tint=failed?'#f8927e':'#76c9cb'
+    rect(121,16,391,191,'#17263c')
+    c.font='bold 17px monospace'
+    txt(failed?'!   Inspecting logs':'▶   Running checks',147,59,tint)
+    rect(148,77,322,8,'#344858')
+    const x=148+(frame*23)%320
+    rect(failed?148:x,77,failed?322:Math.min(58,470-x),8,tint)
+    for(let n=0;n<5;n++){
+      rect(148,104+18*n,7,7,n%2?tint:'#688b99')
+      rect(162,105+18*n,136+Math.floor(noise(n)*127),5,'#445f7c')
+    }
   }
   rect(121,264,391,1,'#4d6680')
   txt(busy?'› build  /  watching changes…':'› ready',129,279,'#83eec9')
@@ -737,10 +764,8 @@ function ideas(p){
 
 export function createOffice(parent){
   const p=group(parent)
-  // Row-major seats: DeepSeek / empty / Gemini, then ChatGPT / empty / Grok.
-  // A separate canvas per seat avoids lighting up both desks in a column.
-  const residents=[1,null,5,6,null,2]
-  const displays=residents.map((_,i)=>canvasMaterial(512,300,c=>drawEditor(c,i%3,-1),true))
+  // Bind by chair instead of character. An unused seat shows the idle editor.
+  const displays=Array.from({length:6},(_,i)=>canvasMaterial(512,300,c=>drawEditor(c,i%3,-1),true))
   const wallpaper=[0,1,2].map(i=>canvasMaterial(512,300,c=>skyline(c,i),true))
   const keys=canvasMaterial(900,320,keyboard)
   rug(p,0,4.036,6.969,4.82,0xb5a189)
@@ -749,12 +774,13 @@ export function createOffice(parent){
   plant(p,3.956,.012,1.514,1.221)
   ideas(p)
   const previous=displays.map(()=>-1)
-  return {update(t,busy){
+  return {update(t,busy,people=[]){
     displays.forEach((m,i)=>{
-      const current=residents[i]!=null&&busy.has(residents[i])?Math.floor(t*3):-1
+      const worker=people.find(u=>busy.has(u.i)&&u.to.screen===i)
+      const current=worker?Math.floor(t*3):-1
       if(current===previous[i])return
       previous[i]=current
-      drawEditor(m.map.image.getContext('2d'),i%3,current,terminalEvents.get(residents[i]))
+      drawEditor(m.map.image.getContext('2d'),i%3,current,terminalEvents.get(worker?.i),worker?.workAction)
       m.map.needsUpdate=true
     })
   }}

@@ -5,6 +5,7 @@ import {group,box,mesh,material,random,mats,glow,plant,rug,soft,rod,canvas} from
 import {createOffice} from './office'
 import {createArchive} from './archive'
 import {createRest} from './rest'
+import {calendar} from './routine.js'
 
 const r=random(1713),j=()=>r()-.5,PI=Math.PI
 const trim=0x4f463d, plaster=0xe8ddcc, windowFrame=0x3a3836
@@ -14,6 +15,38 @@ function surface(){
 }
 function perimeter(house){
  const walls=[]
+ const strings=[]
+ let festive=false,nextCalendar=0
+ function celebrate(){
+  const day=calendar(new Date()),today=!!day.festival||day.birthday>=0
+  if(festive===today)return
+  festive=today
+  for(const entry of strings){
+   const {frame,height,width,mid,z}=entry
+   if(!entry.lights){
+    const root=entry.lights=group(frame,mid,height-.105,z-Math.sign(z)*.077)
+    const span=width*.487
+    const lights=[0xe98568,0xffdf9b,0xa7dbca,0xffba91].map(color=>new T.MeshBasicMaterial({color}))
+    const led=new T.SphereGeometry(.058,8,6)
+    let previous
+    for(let j=0;j<=16;j++){
+     const x=span*(j/8-1),y=-.24*Math.sin(PI*j/16)**2
+     const p=[x,y,0]
+     if(previous)rod(root,0x54483a,previous,p,.009,6)
+     previous=p
+     if(j>0&&j<16){
+      mesh(root,led,lights[j%4],x,y-.046,0)
+      if(j%4===0){
+       rod(root,0x9d7347,p,[x,y-.17,0],.008,5)
+       const star=mesh(root,new T.OctahedronGeometry(.128),lights[1],x,y-.265,0)
+       star.scale.set(.68,1,.5)
+      }
+     }
+    }
+   }
+   entry.lights.visible=festive
+  }
+ }
  // Keep the walls in front of a followed resident low enough to see past.
  function section(g,x1,z1,x2,z2,h){
   if(h<1.3)return
@@ -35,6 +68,7 @@ function perimeter(house){
  function win(x1,x2,z,h,n){
   const w=x2-x1,x=(x1+x2)*.5
   const g=group(house);section(g,x1,z,x2,z,h)
+  if(h>2)strings.push({frame:g,height:h,width:w,mid:x,z})
   box(g,windowFrame,x,.052,z,w,.105,.11)
   box(g,windowFrame,x,h,z,w,.051,.07)
   for(let i=0;i<=n;i++)box(g,windowFrame,x1+w*i/n,h*.5,z,.044,h,.07)
@@ -68,7 +102,8 @@ function perimeter(house){
  }
  for(const x of [-3.38,3.08])plant(house,x,.003,-.62,1.16)
  for(const [x,w] of [[-7.75,3.1],[0,3.6],[8.1,4.1]])rug(house,x,0,w,1.03,0xcaba96)
- return (p,follow)=>{
+ return (p,follow,t)=>{
+  if(t>=nextCalendar){nextCalendar=t+30;celebrate()}
   const {x,z,az,pitch,w}=p,dx=Math.sin(az),dz=Math.cos(az)
   const blend=follow?1-T.MathUtils.smoothstep(w,7,12):0
   for(const {g,x1,z1,x2,z2,h} of walls){
@@ -86,5 +121,5 @@ function perimeter(house){
 export function createHouse(parent){
  const sightLines=perimeter(parent);garden(parent);createArchive(parent)
  let office=createOffice(parent),rest=createRest(parent)
- return (t,busy,night,pose,follow)=>{sightLines(pose,follow);office?.update?.(t,busy);rest?.update?.(t,night)}
+ return (t,busy,night,pose,follow,people)=>{sightLines(pose,follow,t);office?.update?.(t,busy,people);rest?.update?.(t,night)}
 }

@@ -32,3 +32,12 @@ test-results/
 任务来源.json
 Thumbs.db
 .DS_Store
+工作统计.json
+桌面选项.json
+住户模型/
+*.json.new
+*.glb.new
+*.dmp
+*.pfx
+*.p12
+*.tsbuildinfo

@@ -11,16 +11,41 @@ const traits=[
 ]
 export function personality(i){
  const [hobby,favorite,content]=traits[i]
- let affinity=20
+ let affinity=20,memories=[],friends={}
  try{
   const n=Number(localStorage.getItem('studio.bond.'+i))
   if(n>=20&&n<=100)affinity=n
+  const entry=JSON.parse(localStorage.getItem('studio.diary.'+i))
+  if(Array.isArray(entry?.memories))memories=entry.memories.filter(x=>typeof x==='string'&&x.length<=56).slice(0,4)
+  for(const [key,value] of Object.entries(entry?.friends??{})){
+   if(/^[0-7]$/.test(key)&&Number.isInteger(value)&&value>0)friends[key]=Math.min(99,value)
+  }
  }catch{}
  return {hobby,favorite,content,energy:[81,86,92,78,52,97,85,74][i],affinity,
-  moodText:content,memory:'',memories:[],reminisce:null,episode:null,episodeMood:'',lastPatBond:-99}
+  moodText:content,memory:memories[0]||'',memories,friends,reminisce:null,episode:null,episodeMood:'',lastPatBond:-99}
+}
+// Only apartment events and numeric friendship counters are persisted.
+function save(u){
+ try{
+  localStorage.setItem('studio.diary.'+u.i,JSON.stringify({memories:u.memories,friends:u.friends}))
+ }catch{}
+}
+export const familiarity=(a,b)=>a.friends?.[b.i]||0
+export function befriend(a,b){
+ for(const [u,peer] of [[a,b],[b,a]]){
+  const count=Math.min(99,familiarity(u,peer)+1)
+  u.friends[peer.i]=count
+  if(count===3||count===10||count===30){
+   recall(u,'和'+peer.name+'一起留下了第 '+count+' 个回忆')
+   u.reminisce='下次还和'+peer.name+'一起，已经说好了。'
+  }
+  save(u)
+ }
 }
 export function recall(u,text,delta=0){
- if(u.memory!==text){u.memories.unshift(text);u.memories.length=Math.min(4,u.memories.length);u.memory=text}
+ if(u.memory!==text){
+  u.memories=[text,...u.memories.filter(x=>x!==text)].slice(0,4);u.memory=text;save(u)
+ }
  if(delta){
   u.affinity=Math.min(100,u.affinity+delta)
   try{localStorage.setItem('studio.bond.'+u.i,String(u.affinity))}catch{}
@@ -30,7 +55,7 @@ export function mood(u,t,dt){
  const tired=u.energy<32
  const sleep=u.sleep>.5
  const fav=u.here.type===u.favorite
- const rate=u.working?-.18:u.trip?-.12:sleep?1.2:u.seat>.5?.36:fav?.22:.09
+ const rate=u.dozing?.49:u.working?-.18:u.trip?-.12:sleep?1.2:u.seat>.5?.36:fav?.22:.09
  u.energy=Math.min(100,Math.max(0,u.energy+dt*rate))
  u.moodText=t-(u.patAt??-30)<2.8?(u.patStreak>=2?'炸毛':u.patKind===0?'害羞':'开心'):
   u.working?(tired?'有点累':'专注'):u.episodeMood||(sleep?'睡得香':u.chatWith!==null?'聊得投缘':
@@ -42,6 +67,7 @@ export function preferred(u,tours){
 }
 export function aside(u){
  if(u.reminisce){const text=u.reminisce;u.reminisce=null;return text}
+ if(u.memories.length>1&&Math.random()<.18)return '想起来了，上次'+u.memories[1]+'。'
  if(u.energy<32)return traits[u.i][3]
  if(u.affinity>=32)return traits[u.i][4]
 }
@@ -85,5 +111,15 @@ export const tales=[
  lines:[[7,'这本诗集缺了一页。','担心'],[3,'窗边有只纸船，船帆上写着诗！','惊喜'],
  [0,'背面盖了「废稿」，夹在书里的原件还在。','放心'],[7,'看来这首诗自己去旅行了。','欣慰'],
  [3,'我给它画一条河。','灵感涌现']],
- memory:'给纸船上的诗画了一条河',after:'今天那只小纸船漂到哪儿了？'}
+ memory:'给纸船上的诗画了一条河',after:'今天那只小纸船漂到哪儿了？'},
+ {title:'最后一块饼干',cast:[1,2,5],spots:['cook','side','paper'],
+ lines:[[2,'最后这块，我先拿走喽！','得意'],[5,'等一下！我刚把它分成了三份。','认真'],
+ [2,'哪三份？','疑惑'],[5,'你的、我的，还有 DeepSeek 的。','忍笑'],
+ [1,'我这边又烤了一盘，别拿尺子量了。','开心']],
+ memory:'把最后一块饼干分成了三份',after:'碎屑那一份，最后归了我。'},
+ {title:'沙发保卫战',cast:[2,5,7],spots:['sofa','movie','channel'],
+ lines:[[2,'沙发归我！昨天就在这里放了张纸条。','得意'],[5,'我也放了一张，上面写着永久续租。','起哄'],
+ [7,'你们两个可以往中间挪一点吗？','认真'],[2,'哦，原来坐得下。','心虚'],
+ [7,'电影开始啦。先把纸条撕了吧。','开心']],
+ memory:'两张占座纸条换来了一场电影',after:'下次不占座了，坐在一起更暖和。'}
 ]

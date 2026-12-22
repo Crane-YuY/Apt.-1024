@@ -92,6 +92,7 @@ export function leafShape(){
 const leaf=leafShape(), greens=[0x536426,0x889441,0x43511c,0x809139,0x425d2d].map(c=>material(c,{side:T.DoubleSide}))
 export function plant(p,x,y,z,h=1.15){
  const g=group(p,x,y,z);g.scale.setScalar(h)
+ if(y<.05)g.userData.plantSite=true
  const r=.126+rng()*.04
  soft(g,0,.007,0,r*3.8,r*3.8)
  cyl(g,rng()<.6?'stone':0x706258,0,.13,0,r,r*.74,.26,24)

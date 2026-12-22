@@ -45,7 +45,7 @@ for(const file of await readdir(join(electron,'locales'))){
 }
 const app=[
  'package.json','index.html','style.css','renderer.js','scene/surfaces.png','scene/garden-floor.png',
- 'preload.cjs','shell.cjs','companion.cjs','apartment.ico','apartment.png','toolbar.png','tasks.mjs',
+ 'preload.cjs','shell.cjs','companion.cjs','services.cjs','custom-model.cjs','work-log.cjs','assign.cjs','apartment.ico','apartment.png','toolbar.png','tasks.mjs',
  'source-hub.mjs','antigravity.mjs','buddy-zcode.mjs','dsh-claude.mjs','custom.mjs',
  '任务接入.md','同人梗出处.md','residents.json','LICENSE','ASSETS-LICENSE.md',
  'THIRD_PARTY_NOTICES.md','THREE-LICENSE.txt',

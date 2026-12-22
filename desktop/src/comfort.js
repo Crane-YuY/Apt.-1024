@@ -8,18 +8,20 @@ export function comfort({fx,people,board,chatter,avatar,select,watchStory,getFoc
  sheet.innerHTML=`
  <div class="line"><strong>公寓设置</strong><button id="fromComfort">任务来源</button><button id="closeComfort" title="关闭" aria-label="关闭">×</button></div>
  <div class="choice" id="sunlight"><span>光线</span><button data-val="local">随本机</button><button data-val="day">白天</button><button data-val="night">夜晚</button></div>
- <div class="choice" id="weather" title="本地模拟天气"><span>窗外</span><button data-val="sun">晴天</button><button data-val="rain">下雨</button><button data-val="snow">飘雪</button></div>
+ <div class="choice" id="weather" title="本地模拟天气"><span>窗外</span><button data-val="auto">自动</button><button data-val="wind">风</button><button data-val="sun">晴天</button><button data-val="rain">下雨</button><button data-val="snow">飘雪</button></div>
  <div class="line toggles"><button id="audioMode">环境音</button><button id="ecoMode">省电</button><button id="followMode" title="镜头轮流跟随工作中的成员，手动操作后暂停">跟随工作</button></div>
  <div class="line toggles"><button id="napAuto" title="工作时偶尔在电脑前打个盹，真实任务不受影响">偶尔打盹</button><button id="napTry" title="没有工作任务时会临时演示上班，结束后恢复原模式">打盹演示 ▷</button></div>
+ <button id="openStudio">自定义与系统 <span>画质 · 模型 · 家具 · 提醒 ›</span></button>
  <div class="line"><strong>住户手记</strong><button id="playStory">小剧场 ▷</button></div>
  <div class="line" id="housemates"></div>
  <div class="line"><b id="friendName"></b><span id="feeling"></span><button id="visit">去看看 ↗</button></div>
  <div class="metrics"><label>精力 <meter min="0" max="100" id="stamina"></meter><small id="energyVal"></small></label><label>亲密 <meter min="0" max="100" id="bond"></meter><small id="bondVal"></small></label></div>
  <p id="today"></p>
+ <details id="diary"><summary>朋友与回忆</summary><p id="closeFriends"></p><ul id="recollections"></ul></details>
  <button id="toDesktop" title="进入透明置顶模式，拖动名字可移动">带到桌面</button>`
  document.body.append(sheet)
  const picked=(key,set,initial)=>{const v=petPrefs(key,initial);return set.includes(v)?v:initial}
- let light=picked('light',['local','day','night'],'local'),weather=picked('weather',['sun','rain','snow'],'sun')
+ let light=picked('light',['local','day','night'],'local'),weather=picked('weather',['auto','sun','rain','snow','wind'],'auto')
  let eco=!!petPrefs('eco',false),auto=!!petPrefs('follow',false),audio=false,i=1
  let naps=!!petPrefs('deskNap',true)
  $('napAuto').onclick=()=>{naps=!naps;patrol('deskNap',naps);update()}
@@ -42,6 +44,13 @@ export function comfort({fx,people,board,chatter,avatar,select,watchStory,getFoc
   $('stamina').value=e;$('bond').value=u.affinity
   put('energyVal',String(e));put('bondVal',String(u.affinity))
   put('today',u.memory?'最近 · '+u.memory:'此刻 · '+u.state)
+  const friends=Object.entries(u.friends||{}).sort((a,b)=>b[1]-a[1]).slice(0,3)
+  put('closeFriends',friends.length?'常在一起 · '+friends.map(([id])=>people[id].name).join('、'):'还在认识新朋友')
+  const notes=u.memories?.length?u.memories:['还没写下回忆，试试和住户互动。']
+  const list=$('recollections')
+  if(list.textContent!==notes.join(''))list.replaceChildren(...notes.map(line=>{
+   const li=document.createElement('li');li.textContent=line;return li
+  }))
   put('toDesktop','带 '+u.name+' 到桌面')
   for(const b of $('housemates').children)b.setAttribute('aria-pressed',+b.dataset.i===i)
  }
@@ -83,7 +92,7 @@ export function comfort({fx,people,board,chatter,avatar,select,watchStory,getFoc
   manual(){hold=performance.now()+30000;tracking=-1},
   tick(now,reset,clock){
    if(!sheet.hidden&&now>next){card();next=now+400}
-   if(!auto||now<hold||!sheet.hidden||['roster','miniOptions','guide','taskPanel','chatPanel','sourcePanel','fanShelf'].some(id=>!$(id).hidden))return
+   if(!auto||now<hold||!sheet.hidden||['roster','miniOptions','guide','taskPanel','chatPanel','sourcePanel','fanShelf','studioSettings'].some(id=>!$(id).hidden))return
    const ids=[...board.busy]
    if(tracking>=0&&people[tracking].cueUntil>clock&&!board.busy.has(tracking))return
    const requests=new Set(ids.filter(i=>board.stage(i)?.startsWith('等待你')))

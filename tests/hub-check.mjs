@@ -175,3 +175,18 @@ test('source hub on synthetic records only',async t=>{
   })
  }finally{hub.close()}
 })
+test('only current anonymous handles can resolve to a local Codex thread',async t=>{
+ const options=sandbox(t),id=randomUUID()
+ const finish=codex(options.codexHome,id)
+ const hub=createHub({...options,links:true})
+ try{
+  const s=await until(hub,data=>data.tasks.length===1)
+  assert.equal(s.tasks[0].canOpen,true)
+  assert.ok(!JSON.stringify(s).includes(id))
+  assert.equal(hub.locate(s.tasks[0].key),id)
+  assert.equal(hub.locate(id),null)
+  finish()
+  await until(hub,data=>!data.tasks.length)
+  assert.equal(hub.locate(s.tasks[0].key),null)
+ }finally{hub.close()}
+})

@@ -1,8 +1,40 @@
-import {Vector3,MathUtils} from 'three'
+import {Vector3,MathUtils,Group,Mesh,MeshBasicMaterial,CylinderGeometry,BoxGeometry,DoubleSide,SphereGeometry} from 'three'
 const {clamp,smoothstep}=MathUtils
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 const hit=new Vector3()
 const pointer={until:-1,x:0,y:0,u:-1}
+// The paddle moves with the wrist, independent of HUD scale or bubble visibility.
+function requestPaddle(hip){
+ const root=new Group()
+ function part(geometry,color,x,y,z,a=0){
+  const o=new Mesh(geometry,new MeshBasicMaterial({color,side:DoubleSide}))
+  o.position.set(x,y,z);o.rotation.z=a;root.add(o)
+ }
+ part(new CylinderGeometry(.012,.014,.38,10),0xbb8656,0,.135,0)
+ for(const [r,z,c] of [[.173,.02,0xf9e6b5],[.148,.026,0xcf6133]]){
+  const g=new CylinderGeometry(r,r,z,32);g.rotateX(Math.PI/2);part(g,c,0,.342,0)
+ }
+ for(const z of [-.016,.016]){
+  part(new BoxGeometry(.036,.118,.009),0xfffcf4,0,.378,z)
+  part(new BoxGeometry(.038,.038,.009),0xfffcf4,0,.275,z,Math.PI/4)
+ }
+ root.name='请确认';root.visible=false;hip.add(root)
+ return root
+}
+function worryDrop(head){
+ const geom=new SphereGeometry(1,12,10)
+ const p=geom.attributes.position
+ for(let i=0;i<p.count;i++){
+  const y=p.getY(i),pinch=1-.67*y
+  p.setXYZ(i,p.getX(i)*pinch,y+.33*y*y,p.getZ(i)*pinch)
+ }
+ geom.computeVertexNormals()
+ const bead=new Mesh(geom,new MeshBasicMaterial({color:0x76cef5,opacity:.86,transparent:true,depthWrite:false}))
+ const shine=new Mesh(new SphereGeometry(.22,8,6),new MeshBasicMaterial({color:0xfcffff}))
+ shine.position.set(-.37,.33,.79);bead.add(shine)
+ bead.name='冷汗';head.add(bead)
+ return bead
+}
 export function trackEyes(view,camera,people,getFocus){
  const reset=()=>{pointer.u=-1}
  view.addEventListener('pointerleave',reset)
@@ -65,8 +97,11 @@ export function attend(u,people,t,dt,type,focus){
   nod=-y*.12
   smile=.57;heat=.17
  }
+ if(u.workAction==='test'){x=.46*Math.sin(t*2.8);y=.16;widen=.29;brow=.2}
+ if(u.workAction==='browse'){x=.5*Math.sin(t*1.86);y=.2-.38*((t*.5)%1);nod=.016*Math.sin(t*2.7)}
  if(u.taskCue==='wait'){
   y=.71;x=.2;turn=.13;nod=-.108;brow=.74;widen=.67
+  if(!u.trip&&!a.sign)a.sign=requestPaddle(u.hip)
  }else if(u.taskCue==='error'&&(u.working||t<u.cueUntil)){
   brow=-.84;nod=.091;turn=Math.cos(t*6)*.092;y=-.23;smile=-.45
  }
@@ -82,6 +117,19 @@ export function attend(u,people,t,dt,type,focus){
   smile=cross?-.29:0
  }
  a.wait=u.taskCue==='wait'
+ if(a.sign&&(!a.wait||u.trip))a.sign.visible=false
+ const worried=u.taskCue==='error'&&(u.working||t<u.cueUntil)
+ if(worried&&!a.drop)a.drop=worryDrop(u.head)
+ if(a.drop){
+  const f=((t-(u.errorAt??0))%1.95)/1.95
+  a.drop.visible=worried&&f<.86
+  if(a.drop.visible){
+   const size=smoothstep(f,0,.13)*(1-smoothstep(f,.56,.86))
+   a.drop.position.set(.454+.035*f,.125-.46*f*f,.282)
+   a.drop.rotation.z=-.21
+   a.drop.scale.set(.044*size,.074*size,.04*size)
+  }
+ }
  const awake=1-sleeping
  const eyes=1-Math.exp(-dt*18),head=1-Math.exp(-dt*6.4)
  a.x+=(x*awake-a.x)*eyes;a.y+=(y*awake-a.y)*eyes

@@ -51,7 +51,7 @@ html.companion,html.companion body,.companion #view{background:transparent!impor
 .petBadge strong{white-space:nowrap}
 .petBadge span{color:#e8d6bd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #petActions{left:4px;right:4px;bottom:4px;justify-content:space-between;max-width:286px;margin:auto;padding:3px;opacity:0;transition:opacity .2s}
-:is(.welcome,.petOver,.through) #petActions,#petActions:hover,#petActions:focus-within{opacity:1}
+:is(.welcome,.petOver,.through,.petHeld) #petActions,#petActions:hover,#petActions:focus-within{opacity:1}
 #petActions button{padding:0;min-width:0;flex:1;font-size:17px;color:inherit;height:26px;border-radius:10px}
 #petActions button:hover,#petActions [aria-pressed=true]{background:#517967}
 #petActions #petAuto,#petActions #petThrough{flex:1.55;font-size:11px}

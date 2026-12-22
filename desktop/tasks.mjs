@@ -85,8 +85,8 @@ function field(text,name){
  const hit=new RegExp('"'+name+'"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")').exec(text)
  return hit?parse(hit[1]):null
 }
-async function meta(file,size,loc){
- const b=await part(file,0,Math.min(size,256*1024)),nl=b.indexOf(10)
+async function meta(file,size,loc,small){
+ const b=small??await part(file,0,Math.min(size,256*1024)),nl=b.indexOf(10)
  if(nl<0&&size<=b.length)return null
  const head=b.subarray(0,nl<0?b.length:nl).toString()
  if(!/^\s*\{[^]*?"type"\s*:\s*"session_meta"/.test(head.slice(0,512)))return null
@@ -128,7 +128,7 @@ function toolEvent(h,line,time){
  else if(name==='write_stdin')return {call,time,resumeProcess:true}
  if(stage)return {call,time,stage,track:true}
 }
-function readEvent(line){
+function envelopeOf(line){
  const head=line.subarray(0,1500).toString()
  if(!/^\s*\{/.test(head))return
  const ix=head.indexOf('"payload"')
@@ -138,6 +138,12 @@ function readEvent(line){
  const type=snake(field(h,'type'))
  if(!type)return
  const time=Date.parse(field(envelope,'timestamp'))||0
+ return {kind,type,time,h}
+}
+function readEvent(line){
+ const info=envelopeOf(line)
+ if(!info)return
+ const {kind,type,time,h}=info
  if(kind==='response_item'){
   if(type!=='function_call'&&type!=='function_call_output')return
   return toolEvent(h,line,time)
@@ -246,15 +252,35 @@ function update(s,e){
   advance(s.task,e)
  }
 }
+// The full backward scan stops at its first dated event if it is stale.
+// Prove the same thing from a small tail before loading large session headers.
+// Never infer inactivity from mtime: Windows can defer it until writer close.
+async function coldTail(file,size){
+ const tail=await part(file,size-4096,4096)
+ if(tail.length!==4096)return false
+ for(let end=tail.lastIndexOf(10);end>0;){
+  const j=tail.lastIndexOf(10,end-1)
+  if(j<0)break
+  // No tool arguments or message text are parsed before checking session
+  // metadata. Let the full reader judge ambiguous tool-response boundaries.
+  const event=envelopeOf(tail.subarray(j+1,end))
+  if(event?.kind==='response_item'){
+   if(event.type==='function_call'||event.type==='function_call_output')return false
+  }else if(event?.time)return Date.now()-event.time>maxQuiet
+  end=j
+ }
+ return false
+}
 // Scan backwards to the most recent lifecycle boundary, skipping large output lines.
-async function snapshot(file,s,size){
+async function snapshot(file,s,size,small){
  let pos=size,rest=Buffer.alloc(0),pending=[],recent=0,complete=false,shutdown=null
  s.task=null;s.finished=0;s.result=null;s.finishedTurn=null
  const closed=new Set()
  s.pos=0
  while(pos>0&&size-pos<64*1024*1024){
   let n=Math.min(chunk,pos);pos-=n
-  const block=Buffer.concat([await part(file,pos,n),rest])
+  const data=small??await part(file,pos,n)
+  const block=rest.length?Buffer.concat([data,rest]):data
   let end=block.length
   if(end===0)break
   if(!complete){
@@ -317,7 +343,11 @@ async function appended(file,s,size){
 export function monitorTasks(home){
  const root=resolve(home,'sessions'),index=join(home,'session_index.jsonl')
  const records=new Map(),tokens=new Map(),titles=new Map(),changed=new Set(),warm=new Set()
- let stopped=false,watcher,ready=false,running=false,count=0,nextScan=0,lastIndex=-1
+ // Keep the frequent IPC / heartbeat path independent of archived thread count.
+ const relevant=new Map()
+ // Writer locks outlive transient truncation or atomic file replacement.
+ function forget(loc){records.delete(loc);relevant.delete(loc)}
+ let stopped=false,watcher,ready=false,running=false,sweep,nextScan=0,lastIndex=-1
  function valid(loc){
   return /^(?:\d{4}[\\/]\d{2}[\\/]\d{2}[\\/])?rollout-[\w.-]+\.jsonl$/i.test(relative(root,loc))
  }
@@ -338,20 +368,23 @@ export function monitorTasks(home){
   await visit(root)
   ready=true
   const known=new Set(found)
-  for(const loc of records.keys())if(!known.has(loc))records.delete(loc)
+  for(const loc of records.keys())if(!known.has(loc))forget(loc)
   warm.clear()
-  for(const loc of found.sort().reverse()){
+  const fresh=[]
+  for(const loc of found){
    const id=loc.match(idPattern)?.[1]
    if(locks.has(id))warm.add(loc)
-   if(locks.has(id)||!records.has(loc))changed.add(loc)
+   else if(!records.has(loc))fresh.push(loc)
   }
+  for(const loc of warm)changed.add(loc)
+  for(const loc of fresh.sort().reverse())changed.add(loc)
   if(!watcher&&!stopped)try{
    watcher=watch(root,{recursive:true},(_,name)=>{
     if(!name)return
     const loc=resolve(root,String(name))
     if(valid(loc))changed.add(loc)
    })
-   watcher.on('error',()=>{watcher?.close();watcher=null;nextScan=0})
+   watcher.on('error',()=>{watcher?.close();watcher=null;nextScan=0;sweep=null})
   }catch{}
  }
  async function readIndex(){
@@ -372,23 +405,32 @@ export function monitorTasks(home){
   }finally{await f.close()}
  }
  async function probe(loc){
-  const s=records.get(loc)||{}
+  let s=records.get(loc)||{}
   if(s.skip)return
   let file
   try{
    const size=(await stat(loc)).size
    if(size===s.size)return
-   if(size===0){records.delete(loc);return}
+   if(size===0){forget(loc);return}
    file=await open(loc,'r')
    if(!s.id||s.size>size){
-    const m=await meta(file,size,loc)
+    if(s.size>size)forget(loc)
+    // A cold file only needs its size. Rehydrate on append, including
+    // resumed sessions whose timestamps on disk still look old.
+    if(size>16384&&await coldTail(file,size)){
+     records.set(loc,{size});relevant.delete(loc);return
+    }
+    const small=size<=chunk?await part(file,0,size):null
+    const m=await meta(file,size,loc,small)
     if(!m)return
-    Object.assign(s,m)
-    if(!s.skip)await snapshot(file,s,size)
+    s=m
+    if(!s.skip)await snapshot(file,s,size,small)
    }else await appended(file,s,size)
    s.size=size
    records.set(loc,s)
-  }catch(err){if(err.code==='ENOENT')records.delete(loc)}
+   if(s.task||s.finished)relevant.set(loc,s)
+   else relevant.delete(loc)
+  }catch(err){if(err.code==='ENOENT')forget(loc)}
   finally{await file?.close()}
  }
  async function refresh(){
@@ -396,14 +438,30 @@ export function monitorTasks(home){
   running=true
   try{
    if(Date.now()>=nextScan){
-    await discover().catch(()=>{ready=false;records.clear()})
+    await discover().catch(()=>{ready=false;records.clear();relevant.clear();warm.clear();sweep=null;changed.clear()})
     nextScan=Date.now()+(ready?30000:3000)
    }
    await readIndex().catch(()=>{})
-   ++count
    // Poll open writers even between turns. Some Windows file systems emit a
    // notification only when the writer closes, including for a resumed chat.
-   for(const [loc,s] of records)if(s.task||warm.has(loc)||(!watcher&&count%4===0)||count%20===0)changed.add(loc)
+   const now=Date.now()
+   for(const loc of warm)changed.add(loc)
+   for(const [loc,s] of relevant){
+    if(now-(s.task?.last??s.finished)>maxQuiet)relevant.delete(loc)
+    else if(s.task)changed.add(loc)
+   }
+   // Spread the missed-watch safety check over the same 20 ticks (4 if
+   // there is no watcher) instead of blocking live logs behind one burst.
+   if(records.size){
+    if(!sweep?.ticks)sweep={keys:records.keys(),left:records.size,ticks:watcher?20:4}
+    const budget=Math.floor(sweep.left/sweep.ticks--)
+    sweep.left-=budget
+    for(let i=0;i<budget;i++){
+     const entry=sweep.keys.next()
+     if(entry.done){sweep=null;break}
+     changed.add(entry.value)
+    }
+   }
    const queue=Array.from(changed)
    changed.clear()
    for(let j=0;!stopped&&j<queue.length;j+=6)await Promise.all(queue.slice(j,j+6).map(probe))
@@ -415,19 +473,19 @@ export function monitorTasks(home){
  }
  function state(now){
   const live=new Map(),done=new Map()
-  for(const s of records.values()){
+  for(const s of relevant.values()){
    if(s.task||!s.finished)continue
    if((done.get(s.id)?.finished??0)<s.finished)done.set(s.id,s)
   }
-  for(const s of records.values()){
+  for(const s of relevant.values()){
    if(!s.task||now-s.task.last>maxQuiet||done.get(s.id)?.finished>=s.task.last)continue
    if(!live.has(s.id)||s.task.last>live.get(s.id).task.last)live.set(s.id,s)
   }
   for(const [id,s] of live)if(s.parent&&s.task.turn&&live.get(s.parent)?.task.turn===s.task.turn)live.delete(id)
   return {live,done}
  }
- function recent(){
-  const now=Date.now(),{live,done}=state(now),events=[]
+ function recent(now=Date.now(),{live,done}=state(now)){
+  const events=[]
   for(const [id,s] of done){
    if(live.has(id)||now-s.finished>=8000||s.finished>now)continue
    if(s.parent&&s.finishedTurn&&(live.get(s.parent)?.task.turn===s.finishedTurn||done.get(s.parent)?.finishedTurn===s.finishedTurn))continue
@@ -435,13 +493,16 @@ export function monitorTasks(home){
   }
   return events.sort((a,b)=>b.time-a.time)
  }
- function list(){
-  const {live}=state(Date.now())
+ function list({live}=state(Date.now())){
   return [...live.values()].sort((a,b)=>a.task.start-b.task.start||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id)).map(s=>{
    const key=token(s.id),{start,stage,progress}=s.task
    const title=s.kind==='thread'?titles.get(s.id)||'Codex 对话':s.name||titles.get(s.id)||'子代理'
    return {key,kind:s.kind,title,stage,progress,start,parent:s.parent?token(s.parent):null}
   })
+ }
+ function read(){
+  const now=Date.now(),current=state(now)
+  return {tasks:list(current),recent:recent(now,current)}
  }
  const timer=setInterval(()=>refresh().catch(()=>{}),650)
  refresh().catch(()=>{})
@@ -454,5 +515,5 @@ export function monitorTasks(home){
   }
   return null
  }
- return {list,recent,locate,get ready(){return ready},close(){stopped=true;watcher?.close();clearInterval(timer)}}
+ return {read,list,recent,locate,get ready(){return ready},close(){stopped=true;watcher?.close();clearInterval(timer)}}
 }

@@ -58,7 +58,7 @@ function frame(){
  const [width,height]=win.getContentSize()
  return {x,y,width,height}
 }
-function state(){return {pinned:win.isAlwaysOnTop(),compact:isSmall(frame())&&!win.isMaximized()&&!win.isFullScreen(),maximized:win.isMaximized(),fullscreen:win.isFullScreen()}}
+function state(){return {suspended:win.isMinimized()||!win.isVisible(),pinned:win.isAlwaysOnTop(),compact:isSmall(frame())&&!win.isMaximized()&&!win.isFullScreen(),maximized:win.isMaximized(),fullscreen:win.isFullScreen()}}
 function sync(){if(win&&!win.isDestroyed())win.webContents.send('cabin:state',state())}
 function save(){
  clearTimeout(saveTimer)
@@ -104,6 +104,9 @@ function toggleMini(){
  }
  setTimeout(apply,50)
 }
+function reportVisibility(paused){
+ if(win&&!win.isDestroyed())win.webContents.send('cabin:suspended',paused)
+}
 function updateThrottle(){
  if(!win||win.isDestroyed())return
  const limit=!win.isVisible()||win.isMinimized()||(rendered&&!win.isAlwaysOnTop())
@@ -111,7 +114,7 @@ function updateThrottle(){
 }
 function pin(){win.setAlwaysOnTop(!win.isAlwaysOnTop(),'floating');updateThrottle();save();sync()}
 const controls={
- rendered:()=>{rendered=true;updateThrottle()},
+ rendered:()=>{rendered=true;updateThrottle();reportVisibility(win.isMinimized())},
  pin,small:toggleMini,close:()=>win.close(),minimize:()=>win.minimize(),
  maximize:()=>win.isFullScreen()?win.setFullScreen(false):win.isMaximized()?win.unmaximize():win.maximize()
 }
@@ -208,11 +211,15 @@ async function ready(){
    clearTimeout(saveTimer);saveTimer=setTimeout(save,240)
   })
  }
- win.on('minimize',()=>{clearTimeout(saveTimer);updateThrottle()})
- win.on('restore',updateThrottle)
+ // Windows can keep document.hidden false for minimized frameless windows.
+ win.on('minimize',()=>{clearTimeout(saveTimer);reportVisibility(true);updateThrottle()})
+ win.on('hide',()=>reportVisibility(true))
+ win.on('show',()=>reportVisibility(win.isMinimized()))
+ win.on('focus',()=>{if(!win.isMinimized())reportVisibility(false)})
+ win.on('restore',()=>{reportVisibility(false);updateThrottle()})
  win.on('close',save)
  win.on('closed',()=>{clearTimeout(saveTimer);win=null})
- win.once('ready-to-show',()=>{win.setBounds(initial);if(config.maximized)win.maximize();win.showInactive();sync()})
+ win.once('ready-to-show',()=>{win.setBounds(initial);if(config.maximized)win.maximize();win.showInactive();reportVisibility(win.isMinimized());sync()})
  await win.loadFile(page)
 }
 if(!app.requestSingleInstanceLock()){app.quit()}else{

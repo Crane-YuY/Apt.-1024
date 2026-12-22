@@ -36,17 +36,37 @@ try{
   await p.waitForFunction(kind=>document.body.dataset.weather===kind,choice)
  }
  await click('#openStudio')
- for(const q of ['low','medium','high']){
+ assert.equal(await p.locator('#visualQuality [aria-pressed=true]').getAttribute('data-value'),'auto')
+ for(const q of ['low','medium','high','auto']){
   await click('#visualQuality [data-value="'+q+'"]')
   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('forest.quality'))),q)
  }
  await snap('system')
  await click('#flag-closeToTray')
  await p.waitForSelector('#flag-closeToTray[aria-checked=true]')
- await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close())
- assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isVisible()),false)
- await app.evaluate(({app})=>app.emit('second-instance'))
- await p.waitForFunction(()=>!document.hidden)
+ const visibleCanvas=()=>p.waitForFunction(()=>!document.hidden&&document.querySelector('#view').width>1,null,{polling:200})
+ for(let n=0;n<(process.argv.includes('--repeat-tray')?3:1);n++){
+  // A minimized or hidden window handles close differently. Start each
+  // cycle with the app visible and rendering a full-size canvas.
+  await app.evaluate(({BrowserWindow})=>{
+   const w=BrowserWindow.getAllWindows()[0]
+   if(w.isMinimized())w.restore()
+   if(!w.isVisible())w.showInactive()
+  })
+  await visibleCanvas()
+  const didClose=await app.evaluate(({BrowserWindow})=>{
+   const w=BrowserWindow.getAllWindows()[0]
+   if(!w.isVisible()||w.isMinimized())return false
+   w.close()
+   return true
+  })
+  assert.ok(didClose,'Window must be visible to exercise close to tray')
+  assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isVisible()),false)
+  await p.waitForFunction(()=>document.querySelector('#view').width===1,null,{polling:300})
+  await app.evaluate(({app})=>app.emit('second-instance'))
+  await visibleCanvas()
+  console.log('Tray suspend and restore passed',n+1)
+ }
  await click('#flag-closeToTray')
  await click('button[data-value="homePane"]')
  await click('#layouts button:nth-child(2)')

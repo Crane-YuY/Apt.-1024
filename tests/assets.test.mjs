@@ -3,6 +3,8 @@ import {readFileSync as read,readdirSync as list} from 'node:fs'
 import {join} from 'node:path'
 import {test} from 'node:test'
 import vm from 'node:vm'
+import {Bone,BufferGeometry,Float32BufferAttribute,Group,Skeleton,SkinnedMesh,Uint8BufferAttribute} from 'three'
+import {sleeveContact} from '../desktop/src/reach.js'
 import {createRequire} from 'node:module'
 import {napClock,mayDoze} from '../desktop/src/napController.js'
 
@@ -26,6 +28,37 @@ test('AI Apartment ships only the two mesh tiers and their matching weight strea
    assert.equal(read(join(dir,tier+'.bin')).length,vertices*8,id+' '+tier)
   }
  }
+})
+
+test('desk contacts upload only dirty cuff vertices and restore the bind pose',()=>{
+ const geom=new BufferGeometry()
+ const pos=new Float32BufferAttribute([0,.1,.3, 0,.6,.4, 0,.3,.1, 0,.95,.4],3)
+ const rest=pos.array.slice()
+ geom.setAttribute('position',pos)
+ geom.setAttribute('skinIndex',new Uint8BufferAttribute([1,0,0,0, 18,0,0,0, 17,0,0,0, 16,0,0,0],4))
+ geom.setAttribute('skinWeight',new Uint8BufferAttribute(Array.from({length:16},(_,i)=>i%4?0:255),4,true))
+ const body=new SkinnedMesh(geom)
+ new Group().add(body)
+ body.bind(new Skeleton(Array.from({length:38},()=>new Bone())))
+ const touch=sleeveContact(body,new Bone(),new Bone())
+ touch(1,false)
+ assert(pos.getY(1)>.78)
+ assert.deepEqual(pos.updateRanges,[{start:3,count:3}])
+ const version=pos.version
+ touch(1,false)
+ assert.equal(pos.version,version)
+ // Simulate several poses between draws. Both restored and newly moved
+ // vertices have to reach the GPU on the next upload.
+ body.skeleton.bones[16].position.y=-.4
+ touch(1,false)
+ assert.deepEqual(pos.updateRanges,[{start:3,count:9}])
+ pos.clearUpdateRanges()
+ touch(0,false)
+ assert.deepEqual(pos.array,rest)
+ assert.deepEqual(pos.updateRanges,[{start:3,count:9}])
+ pos.clearUpdateRanges()
+ touch(0,false)
+ assert.deepEqual(pos.updateRanges,[])
 })
 
 test('each member has a dedicated transparent PNG avatar',()=>{

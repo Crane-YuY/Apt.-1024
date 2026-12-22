@@ -118,8 +118,11 @@ function perimeter(house){
   }
  }
 }
-export function createHouse(parent){
+export function createHouse(parent,actors){
  const sightLines=perimeter(parent);garden(parent);createArchive(parent)
- let office=createOffice(parent),rest=createRest(parent)
- return (t,busy,night,pose,follow,people)=>{sightLines(pose,follow,t);office?.update?.(t,busy,people);rest?.update?.(t,night)}
+ const office=createOffice(parent,actors),rest=createRest(parent)
+ return {
+  screens:office.update,
+  environment(t,night,pose,follow){sightLines(pose,follow,t);rest.update(t,night)}
+ }
 }

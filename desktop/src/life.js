@@ -418,7 +418,7 @@ export function createLife(scene){
    u.workRemark=day.late?'再写下去，明早的闹钟就要响了。':u.shiftBreak%2===0?'喝口咖啡，给下一轮测试留点劲。':'肩膀借我放个小假，三秒就好。'
   }
  }
- return {people,tick(t,dt,busy,focus,napper,board){
+ return {people,tick(t,dt,busy,focus,napper,board,present=true){
   elapsed+=dt
   if(elapsed>=nextTime){
    const current=calendar(new Date())
@@ -518,6 +518,9 @@ export function createLife(scene){
    glance.stretch=!u.dozing&&!u.trip&&!u.taskCue?t-(u.stretchAt??-100):100
    glance.greet=!u.dozing&&(!u.trip||u.palmGoal)&&!u.taskCue?t-(u.greetAt??-100):100
    glance.palmGoal=u.palmGoal
+   // Keep navigation and social timers on fixed substeps. The rig uses
+   // elapsed pose time and only needs to solve the final visible pose.
+   if(!present)continue
    u.nap(f)
    if(u.dozing)u.state=f.phase==='sleep'?'工作间 · 打盹中':'工作间 · 醒来了'
    u.pose(t,action,pace,u.step,u.seat,u.sleep,focus===u.i)

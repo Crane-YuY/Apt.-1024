@@ -294,7 +294,8 @@ async function collect(store,root,dsh,name){
  if(!records.length)return empty('尚无 '+name+' 会话记录')
  if(dsh && !unpack && records.some(r=>r.zstd))return empty('运行环境不支持 DSH 压缩记录')
  let errors=0
- await batch(records,async s=>{
+ // Do not create a promise chain for every sleeping record every tick.
+ await batch(records.filter(s=>s.active||!(s.next>now)),async s=>{
   try{await refresh(s,now,ttl)}catch{errors++}
  })
  if(errors===records.length)return empty('无法读取会话状态')

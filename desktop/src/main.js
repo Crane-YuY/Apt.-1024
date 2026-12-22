@@ -12,6 +12,8 @@ import {desktop,compact} from './desktop'
 import {texturesReady} from './textures.js'
 import * as T from 'three'
 import {studio,batch} from './render'
+import {frameDelay} from './budget'
+import {releaseTemplates} from './kit'
 import {createHouse} from './house'
 import {createLife} from './life'
 import {names,loaded} from './cast'
@@ -35,7 +37,7 @@ function icon(el,key){el.innerHTML='<svg viewBox="0 0 24 24" stroke="currentColo
 document.querySelectorAll('[data-icon]').forEach(e=>icon(e,e.dataset.icon))
 const modeButtons=[...document.querySelectorAll('[data-mode]')]
 let mode='auto',bridge=false,activity={},typingUntil=0,toastTimer
-const local=true
+let suspended=false,pollTimer,polling=false
 function toast(text){
  $('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer)
  toastTimer=setTimeout(()=>$('toast').hidden=true,3400)
@@ -55,15 +57,19 @@ function setActivity(next){
  refreshAddons?.(next)
 }
 async function poll(){
+ clearTimeout(pollTimer)
+ if(polling||suspended||petAway)return
+ polling=true
  try{
-  if(petAway)return
   setActivity(await window.cabin.tasks(includeTaskText()))
  }catch{bridge=false}
  finally{
   const selected=activity.sources?.filter(a=>a.enabled).map(a=>a.label)||[]
-  $('connection').textContent=selected.length?'已选来源 · '+selected.join('、'):'没有选中的任务来源。'
-  $('autoText').textContent='自动联动'
-  if(local)setTimeout(poll,780)
+  const label=selected.length?'已选来源 · '+selected.join('、'):'没有选中的任务来源。'
+  if($('connection').textContent!==label)$('connection').textContent=label
+  if($('autoText').textContent!=='自动联动')$('autoText').textContent='自动联动'
+  polling=false
+  if(!suspended&&!petAway)pollTimer=setTimeout(poll,800)
  }
 }
 if(location.hash!=='#pet')poll()
@@ -78,11 +84,11 @@ const clamp=T.MathUtils.clamp, mix=T.MathUtils.lerp
 const vw=()=>innerWidth,vh=()=>innerHeight,ratio=()=>vw()/vh()
 const view=$('view')
 function start(){
- const {room,actors,cam,resize,render,lighting,invalidate}=studio(view)
+ const {room,actors,cam,resize,render,lighting,invalidate,suspend}=studio(view)
  const env=new T.Group();room.add(env)
- const animateHouse=createHouse(env)
+ const house=createHouse(env,actors)
  const decor=furnishing(env,()=>{dirty=true;invalidate()})
- batch(env)
+ batch(env);releaseTemplates()
  const life=createLife(actors),people=life.people
  const defaults=()=>{
   if(compact()){
@@ -105,7 +111,7 @@ function start(){
  const fx=ambience({room,actors,people,cam,lighting})
  const prefs=comfort({fx,people,board,chatter,avatar,select,watchStory,getFocus:()=>focus,dismiss,toast,resize:fit})
  refreshAddons=addons({people,avatar,select,dismiss,toast,chatter,getFocus:()=>focus,getActivity:()=>activity,onUpdate:setActivity})
- let quality=petPrefs('quality','high'),strained=false
+ let quality=petPrefs('quality','auto'),strained=false
  const low=()=>quality==='low'||prefs.eco()
  configureStudio({people,avatar,toast,dismiss,decor,quality,setQuality(value){
   quality=value;strained=false;fit()
@@ -143,13 +149,41 @@ function start(){
   if(naps.active?.demo){preview=-1;until=Infinity}
   if(wasDemo&&!naps.active&&restore){setMode(restore,false);restore=null}
  }
- let frozen=false,napCamera=false
+ let frozen=false,nativeHidden=false,napCamera=false,frameId=0
  function freeze(){
-  const stop=petAway||document.hidden
-  if(stop)snooze.hide()
-  if(stop!==frozen){frozen=stop;fx.suspend(stop)}
+  const stop=petAway||nativeHidden||document.hidden
+  if(stop===frozen)return
+  frozen=suspended=stop
+  clearTimeout(snoozed)
+  fx.suspend(stop)
+  if(stop){
+   snooze.hide()
+   clearTimeout(pollTimer)
+   cancelAnimationFrame(frameId);frameId=0
+   // Short task switches should not cause large resource reallocations.
+   snoozed=setTimeout(async()=>{
+    // A queued hide from startup can reach us after Windows has shown
+    // the window. Confirm native visibility before shrinking the canvas.
+    if(!frozen)return
+    if(!petAway&&!document.hidden){
+     const state=await window.cabin.state().catch(()=>null)
+     if(!frozen)return
+     if(state&&!state.suspended){nativeHidden=false;freeze();return}
+    }
+    releaseNear();suspend()
+   },5500)
+  }else{
+   last=performance.now()
+   fit()
+   if(show&&!low())for(const u of show.members)u.detail(true,()=>{dirty=true})
+   poll()
+   frameId=requestAnimationFrame(frame)
+  }
  }
- window.cabin.onPet?.('companion',v=>{petAway=v;if(v)releaseNear();else if(focus>=0)people[focus].detail(!low(),()=>{dirty=true});fx.setPet(v);freeze();$('toast').hidden=true;dirty=true;last=performance.now()})
+ window.cabin.onPet('suspended',v=>{nativeHidden=v;freeze()})
+ window.cabin.onPet('companion',v=>{
+  petAway=v;fx.setPet(v);freeze();$('toast').hidden=true
+ })
  function dismiss(){
   if($('comfort'))$('comfort').hidden=true
   if($('studioSettings'))$('studioSettings').hidden=true
@@ -329,7 +363,8 @@ function start(){
  })
  let previousWidth=vw(),previousSmall=compact(),prevFollow=followWidth()
  function fit(){
-  resize(low()?'low':strained?'medium':quality)
+  if(frozen)return
+  resize(low()?'low':quality,compact(),strained)
   if(focus>=0){
    people[focus].detail(!low(),()=>{dirty=true})
    goal.w=followWidth()*clamp(goal.w/prevFollow,.68,2)
@@ -343,25 +378,19 @@ function start(){
   previousWidth=vw();previousSmall=compact();prevFollow=followWidth()
   dirty=true
  }
- document.addEventListener('visibilitychange',()=>{last=performance.now()})
- window.addEventListener('resize',fit);fit()
  let cost=0,sample=0,lean=0,settled=0,snoozed=null
  function releaseNear(){
   for(const u of people)u.detail(false)
  }
- document.addEventListener('visibilitychange',()=>{
-  clearTimeout(snoozed)
-  if(document.hidden)snoozed=setTimeout(releaseNear,15000)
-  else if(focus>=0)people[focus].detail(!low(),()=>{dirty=true})
- })
- let last=performance.now(),clock=0,was=false,cached=-1e6,first=true
+ let last=performance.now(),clock=0,was=false,nextScreen=0,lastCut=null,first=true,nextClock=0
+ document.addEventListener('visibilitychange',freeze)
+ window.addEventListener('resize',fit);fit()
  function frame(now){
-  requestAnimationFrame(frame)
-  freeze()
-  if(document.hidden||petAway)return
-  const target=low()?68:!document.hasFocus()?52:compact()||quality==='medium'||strained?39:31
+  if(frozen)return
+  frameId=requestAnimationFrame(frame)
+  const target=frameDelay(quality,low(),compact(),document.hasFocus(),strained)
   if(!first&&now-last<target)return
-  if(!first&&document.hasFocus()&&!low()&&quality==='high'&&now-last<300){
+  if(!first&&document.hasFocus()&&!low()&&(quality==='high'||quality==='auto')&&now-last<300){
    cost+=now-last
    if(++sample===72){
     const mean=cost/sample
@@ -384,13 +413,16 @@ function start(){
    isNight=shade>=.5;icon($('moon'),isNight?'sun':'moon');changeTitle($('moon'),isNight?'切换日景':'切换夜景')
    document.body.classList.toggle('night',isNight)
   }
-  if(was!==busy){document.body.classList.toggle('work',!!busy.size);dirty=true;was=busy}
+  if(was!==busy){document.body.classList.toggle('work',!!busy.size);nextScreen=0;was=busy}
   if($('status').textContent!==label)$('status').textContent=label
-  const time=new Date().toTimeString().slice(0,5)
-  if($('clock').textContent!==time)$('clock').textContent=time
+  if(now>=nextClock){
+   nextClock=now+1000
+   const time=new Date().toTimeString().slice(0,5)
+   if($('clock').textContent!==time)$('clock').textContent=time
+  }
   stepNaps()
   const steps=Math.max(1,Math.ceil(dt/.035)),sub=dt/steps
-  for(let n=steps-1;n>=0;n--)life.tick(clock-n*sub,sub,busy,focus,naps,board)
+  for(let n=steps-1;n>=0;n--)life.tick(clock-n*sub,sub,busy,focus,naps,board,n===0)
   chatter.tick(clock,focus)
   if(show)frameShow()
   if(focus>=0){
@@ -415,9 +447,10 @@ function start(){
   const damp=1-Math.exp(-dt*9)
   goal.x=clamp(goal.x,-12,12);goal.z=clamp(goal.z,-7,7)
   goal.az=pose.az+Math.atan2(Math.sin(goal.az-pose.az),Math.cos(goal.az-pose.az))
+  let moving=false
   for(let key of Object.keys(pose)){
    const d=goal[key]-pose[key]
-   if(Math.abs(d)>.0005){pose[key]+=d*damp;dirty=true}
+   if(Math.abs(d)>.0005){pose[key]+=d*damp;dirty=moving=true}
    else if(d!==0){pose[key]=goal[key];dirty=true}
   }
   document.body.classList.toggle('closeup',pose.w<defaults().w*.92||Math.abs(Math.atan2(Math.sin(pose.az-defaults().az),Math.cos(pose.az-defaults().az)))>.09)
@@ -428,14 +461,17 @@ function start(){
    center.set(x,y,z)
    cam.position.setFromSphericalCoords(38,Math.PI/2-pitch,az).add(center);cam.lookAt(center);cam.updateMatrixWorld();cam.updateProjectionMatrix()
   }
-  if(busy.size&&clock-cached>.9){cached=clock;dirty=true}
   if(fx.tick(clock,dt,shade,busy))dirty=true
-  if(dirty)animateHouse(clock,busy,shade,pose,focus>=0||!!show,people)
+  if(dirty)house.environment(clock,shade,pose,focus>=0||!!show)
   const cut=focus>=0&&people[focus].dozing&&Math.cos(pose.az)<-.56?people[focus].top.position.z-.615:null
+  if(clock>=nextScreen||cut!==lastCut){
+   lastCut=cut;nextScreen=clock+(focus<0?.95:.34)
+   house.screens(clock,busy,people,cut)
+  }
   document.body.classList.toggle('napClose',cut!==null)
   const foreground=cut===null?[]:people.filter(u=>u.i!==focus&&u.top.visible&&u.top.position.z<cut)
   for(const u of foreground)u.top.visible=false
-  render(dirty,cut);dirty=false
+  render(dirty,cut,moving);dirty=false
   for(const u of foreground)u.top.visible=true
   hud(clock,focus)
   board.draw(cam,focus);response.draw(cam,clock)
@@ -451,6 +487,7 @@ function start(){
   }
   if(first){first=false;$('load').hidden=true;window.cabin.command('rendered')}
  }
- requestAnimationFrame(frame)
+ frameId=requestAnimationFrame(frame)
+ if(document.hidden)freeze()
 }
 Promise.all([texturesReady,loaded]).then(()=>location.hash==='#pet'?petScene(view):start()).catch(error=>{if(location.hash==='#pet'){console.error(error);window.cabin.pet('back');return}$('loading').textContent='无法加载 3D 场景，点击这里重试。';$('loading').onclick=()=>location.reload();console.error(error)})

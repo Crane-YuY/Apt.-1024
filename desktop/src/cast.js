@@ -39,6 +39,15 @@ export const loaded=(async()=>{
  if(single)return
  for(let i=0;i<names.length;i+=2)await Promise.all([prepareResident(i),prepareResident(i+1)])
 })()
+// A cancelled pet line-up can finish decoding after its replacement. Never
+// evict a model still displayed or awaited by the latest request.
+export function prunePetModels(current,next){
+ if(!single)return
+ for(let i=0;i<assets.length;i++){
+  if(!assets[i]||current.includes(i)||next.includes(i))continue
+  dispose(assets[i]);assets[i]=null
+ }
+}
 function dispose({geometry,material}){
  geometry.dispose()
  for(const t of new Set([material.map,material.normalMap,material.metalnessMap,material.roughnessMap])){
@@ -112,7 +121,7 @@ function props(hip,neck,i){
   }
   batch(mask)
  }
- const duvet=i===4?quilt(hip.parent.parent):null
+ const duvet=!single&&i===4?quilt(hip.parent.parent):null
  return {book,cup,pencil,mask,duvet,pin}
 }
 export function createResident(parent,i){
@@ -151,12 +160,13 @@ export function createResident(parent,i){
  let began=-10,duration=0
  function say(t,seconds){began=t;duration=seconds}
  const wave=(t,a,b,c,d)=>T.MathUtils.smoothstep(t,a,b)*(1-T.MathUtils.smoothstep(t,c,d))
- const hold=embrace(torso,neck,i,ny,eye,body)
+ const {hold,fit}=embrace(torso,neck,i,ny,eye,body)
  const secondary=secondaryMotion(body,i,top)
  let detailed=null,queued=false,wanted=false,timer
  function swap(asset){
   body.geometry=asset.geometry;body.material=asset.material
   body.boundingBox=body.boundingSphere=null
+  fit()
  }
  function detail(enable,redraw){
   if(!body.visible)enable=false
@@ -373,9 +383,25 @@ export function createResident(parent,i){
    solve(a,t,type,action?hand:null,pace,beat,turn)
   }
   hold(arms,age,raised,variant)
-  contact(typeKeys?T.MathUtils.smoothstep(seat,.04,.39):0,false)
+  if(body.visible)contact(typeKeys?T.MathUtils.smoothstep(seat,.04,.39):0,false)
   secondary(t,type,pace,seat,sleep,raised,beat)
  }
- const wardrobe=customAppearance(i,rig,body,assets[i].geometry,ny,detail)
- return {top,hip,neck,head,body,detail,pose,poke,say,nap:doze.nap,...wardrobe}
+ const wardrobe=customAppearance(i,rig,body,()=>assets[i].geometry,ny,detail)
+ // Retain the small rig, props and interaction state when cycling desktop pets.
+ // Rebind the matching sleeve patch before fitting a custom outfit.
+ function petVisible(on){
+  if(!single||top.visible===on)return
+  top.visible=on
+  if(on){
+   swap(assets[i])
+   wardrobe.refreshCustom()
+  }else{
+   detail(false)
+   wardrobe.releaseCustom()
+   body.geometry=body.material=null
+   rig.getObjectByName('内衬').geometry=null
+   body.skeleton.dispose()
+  }
+ }
+ return {top,hip,neck,head,body,detail,pose,poke,say,petVisible,nap:doze.nap,...wardrobe}
 }

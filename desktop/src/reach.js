@@ -139,41 +139,60 @@ function cuffSamples(g){
   indices.push(v)
   rest.push(p[3*v],p[3*v+1],p[3*v+2])
  }
- sample={indices,rest,active:false}
+ sample={indices:new Uint32Array(indices),rest:new Float32Array(rest),active:false}
  contacts.set(g,sample)
  return sample
 }
 export function sleeveContact(body,torso,hip){
  const matrices=Array.from({length:26},()=>new T.Matrix4())
- const pose=new T.Matrix4()
+ const pose=new T.Matrix4(),lining=body.parent.getObjectByName('内衬')
  function adjust(g,mix,writing){
   const cur=contacts.get(g)
   if(!mix&&!cur?.active)return
   const c=cuffSamples(g)
   const pos=g.attributes.position,p=pos.array,bones=g.attributes.skinIndex.array,w=g.attributes.skinWeight.array
+  // Only upload cuffs that moved, including the frame they return to rest.
+  // A hidden renderer may skip uploads; keep queued ranges until it catches up.
+  let start=p.length,end=0,active=false
   for(let k=0;k<c.indices.length;k++){
-   const v=c.indices[k],j=k*3
+   const v=c.indices[k],j=k*3,at=v*3
    const x=c.rest[j],y=c.rest[j+1],z=c.rest[j+2]
-   p[v*3]=x;p[v*3+1]=y;p[v*3+2]=z
-   if(!mix)continue
+   const dx=p[at],dy=p[at+1],dz=p[at+2]
    let X=0,Y=0,Z=0,nx=0,ny=0,nz=0
-   for(let h=v*4;h<v*4+4;h++){
-    if(!w[h])continue
-    const f=w[h]/255,m=matrices[bones[h]-12].elements
-    X+=f*(x*m[0]+y*m[4]+z*m[8]+m[12])
-    Y+=f*(x*m[1]+y*m[5]+z*m[9]+m[13])
-    Z+=f*(x*m[2]+y*m[6]+z*m[10]+m[14])
-    nx+=f*m[1];ny+=f*m[5];nz+=f*m[9]
+   if(mix){
+    for(let h=v*4;h<v*4+4;h++){
+     if(!w[h])continue
+     const f=w[h]/255,m=matrices[bones[h]-12].elements
+     X+=f*(x*m[0]+y*m[4]+z*m[8]+m[12])
+     Y+=f*(x*m[1]+y*m[5]+z*m[9]+m[13])
+     Z+=f*(x*m[2]+y*m[6]+z*m[10]+m[14])
+     nx+=f*m[1];ny+=f*m[5];nz+=f*m[9]
+    }
+    const keyboard=smoothstep(Z,.339,.364)*(1-smoothstep(Z,.534,.555))*(1-smoothstep(Math.abs(X-.023),.241,.256))
+    const pad=smoothstep(Z,.207,.255)
+    const floor=writing?.781:.765+pad*.009+keyboard*(.034+.059*(Z-.45))
+    const contact=(floor-Y)*mix*smoothstep(Z,.182,.207)
+    if(contact>0){
+     const d=contact/max(.6,nx*nx+ny*ny+nz*nz)
+     p[at]=x+nx*d;p[at+1]=y+ny*d;p[at+2]=z+nz*d
+     active=true
+     if(dx!==p[at]||dy!==p[at+1]||dz!==p[at+2]){start=Math.min(start,at);end=at+3}
+     continue
+    }
    }
-   const keyboard=smoothstep(Z,.339,.364)*(1-smoothstep(Z,.534,.555))*(1-smoothstep(Math.abs(X-.023),.241,.256))
-   const pad=smoothstep(Z,.207,.255)
-   const floor=writing?.781:.765+pad*.009+keyboard*(.034+.059*(Z-.45))
-   const contact=(floor-Y)*mix*smoothstep(Z,.182,.207)
-   if(contact<=0)continue
-   const d=contact/max(.6,nx*nx+ny*ny+nz*nz)
-   p[v*3]+=nx*d;p[v*3+1]+=ny*d;p[v*3+2]+=nz*d
+   if(dx!==x||dy!==y||dz!==z){
+    p[at]=x;p[at+1]=y;p[at+2]=z;start=Math.min(start,at);end=at+3
+   }
   }
-  pos.needsUpdate=true;c.active=!!mix
+  if(end){
+   const pending=pos.updateRanges[0]
+   if(pending){
+    end=max(end,pending.start+pending.count)
+    pending.start=Math.min(start,pending.start);pending.count=end-pending.start
+   }else pos.addUpdateRange(start,end-start)
+   pos.needsUpdate=true
+  }
+  c.active=active
  }
  return (mix,writing)=>{
   if(mix){
@@ -187,7 +206,6 @@ export function sleeveContact(body,torso,hip){
    }
   }
   adjust(body.geometry,mix,writing)
-  const lining=body.parent.children.find(c=>c.name==='内衬')
   if(lining)adjust(lining.geometry,mix,writing)
  }
 }

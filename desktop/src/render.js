@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {material} from './kit'
+import {renderPlan} from './budget'
 
 // Merge static parts in local space. Preserve animated subtrees, maps and metallic finishes.
 export function batch(root){
@@ -23,7 +24,7 @@ export function batch(root){
   const colored=k==='solid'||items[0].geometry.attributes.color
   let nv=0,ni=0
   for(const o of items){const g=o.geometry;nv+=g.attributes.position.count;ni+=g.index?.count??g.attributes.position.count}
-  const pos=new Float32Array(3*nv), norm=pos.slice(), uv=new Float32Array(2*nv), col=colored?pos.slice():null, ix=new Uint32Array(ni)
+  const pos=new Float32Array(3*nv), norm=new Float32Array(3*nv), uv=k==='solid'?null:new Float32Array(2*nv), col=colored?new Float32Array(3*nv):null, ix=nv<65536?new Uint16Array(ni):new Uint32Array(ni)
   const m=new T.Matrix4(),n=new T.Matrix3(),v=new T.Vector3()
   let vi=0,ii=0
   for(let o of items){
@@ -34,7 +35,7 @@ export function batch(root){
     v.fromBufferAttribute(a.position,j).applyMatrix4(m).toArray(pos,t)
     if(a.normal)v.fromBufferAttribute(a.normal,j).applyNormalMatrix(n).toArray(norm,t)
     if(col){if(a.color)v.fromBufferAttribute(a.color,j).toArray(col,t);else c.toArray(col,t)}
-    if(a.uv){uv[(vi+j)*2]=a.uv.getX(j);uv[(vi+j)*2+1]=a.uv.getY(j)}
+    if(uv&&a.uv){uv[(vi+j)*2]=a.uv.getX(j);uv[(vi+j)*2+1]=a.uv.getY(j)}
    }
    let len=g.index?.count??count
    for(let j=0;j<len;j++)ix[ii++]=vi+(g.index?g.index.getX(j):j)
@@ -52,7 +53,7 @@ export function batch(root){
 }
 
 export function studio(canvas){
- const gl=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
+ const gl=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'default'})
  const room=new T.Scene(), actors=new T.Scene(), cam=new T.OrthographicCamera(-14,14,8,-8,.2,100)
  gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFShadowMap
  gl.shadowMap.autoUpdate=false;gl.autoClear=false
@@ -142,19 +143,64 @@ export function studio(canvas){
     #include <colorspace_fragment>
   }`}))
  comp.frustumCulled=false
- let shadowDirty=true
- function resize(quality='high'){
-  const low=quality==='low',med=quality==='medium'
-  const resolution=Math.min(gl.capabilities.maxTextureSize,low?1024:med?2048:4096)
-  if(sh.mapSize.x!==resolution){
-   sh.map?.dispose();sh.map=null;sh.mapSize.setScalar(resolution);shadowDirty=true
+ // Cache the lit apartment after the expensive depth-based shading pass.
+ // Restore its original depth, so desks and walls still occlude moving people.
+ const background=new T.WebGLRenderTarget(2,2,{depthBuffer:false})
+ background.texture.colorSpace=T.SRGBColorSpace
+ const copy=new T.Mesh(comp.geometry,new T.ShaderMaterial({
+  uniforms:{picture:{value:background.texture},dep:uniforms.dep},depthFunc:T.AlwaysDepth,
+  vertexShader:comp.material.vertexShader,fragmentShader:`
+   varying vec2 vUv;
+   uniform sampler2D picture,dep;
+   void main(){
+    gl_FragColor=texture2D(picture,vUv);
+    gl_FragDepth=texture2D(dep,vUv).x;
+    #include <colorspace_fragment>
+   }`
+ }))
+ copy.frustumCulled=false
+ const ctx=gl.getContext(),dbg=ctx.getExtension('WEBGL_debug_renderer_info')
+ const software=!!dbg&&/swiftshader|llvmpipe|basic render/i.test(ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL))
+ let shadowDirty=true,cached=false,suspended=false
+ function resetShadow(){
+  sh.map?.dispose();sh.map=null;shadowDirty=true
+ }
+ function suspend(){
+  if(suspended)return
+  suspended=true;cached=false
+  // Keep the scene graph and materials for fast restore, release large GPU targets.
+  rt.dispose();background.dispose();resetShadow()
+  gl.setDrawingBufferSize(1,1,1)
+  // dispose() only drops the GPU copies. Keep pixel sources, rig buffers
+  // and compiled shader programs so Three.js can re-upload them on demand.
+  const buffers=new Set(),maps=new Set()
+  function collect(o){
+   if(o.geometry?.attributes.position?.count>1000)buffers.add(o.geometry)
+   if(!o.material)return
+   for(const key of ['map','normalMap','bumpMap','metalnessMap','roughnessMap']){
+    const tex=o.material[key]
+    if(tex?.image?.width>=512)maps.add(tex)
+   }
   }
-  const samples=Math.min(gl.capabilities.maxSamples,low?0:med?2:4)
+  room.traverse(collect);actors.traverse(collect)
+  for(const g of buffers)g.dispose()
+  for(const tex of maps)tex.dispose()
+  gl.renderLists.dispose()
+ }
+ function resize(quality='auto',small=false,limited=false){
+  const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
+  const plan=renderPlan({width:w,height:h,dpr:devicePixelRatio,quality,software,small,limited})
+  const resolution=Math.min(gl.capabilities.maxTextureSize,plan.shadow)
+  if(sh.mapSize.x!==resolution){
+   resetShadow();sh.mapSize.setScalar(resolution)
+  }
+  const samples=Math.min(gl.capabilities.maxSamples,plan.samples)
   if(rt.samples!==samples){rt.dispose();rt.samples=samples}
-  const w=innerWidth,h=innerHeight,ctx=gl.getContext(),dbg=ctx.getExtension('WEBGL_debug_renderer_info')
-  const software=dbg&&/swiftshader|llvmpipe|basic render/i.test(ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL))
-  const s=Math.min(Math.max(software?1:1.25,devicePixelRatio),low?1:med?1.3:1.8,Math.sqrt((low?980000:software?1820000:med?2300000:3700000)/Math.max(1,w*h)))
-  gl.setPixelRatio(s);gl.setSize(w,h,false);rt.setSize(canvas.width,canvas.height)
+  suspended=false;cached=false
+  if(canvas.width!==Math.floor(w*plan.ratio)||canvas.height!==Math.floor(h*plan.ratio)||gl.getPixelRatio()!==plan.ratio)
+   gl.setDrawingBufferSize(w,h,plan.ratio)
+  rt.setSize(canvas.width,canvas.height)
+  background.setSize(canvas.width,canvas.height)
  }
  function lighting(n,weather="sun"){
   uniforms.night.value=n;sky.intensity=1.68-n*.94;key.intensity=2.58-n*1.49;fill.intensity=.66+n*.12
@@ -176,10 +222,11 @@ export function studio(canvas){
   aSky.groundColor.set(0xffe5df);aKey.color.set(0xfff5ee).lerp(new T.Color(0xffc58b),n)
  }
  // In the tight desk portrait only, cut the foreground at the keyboard.
- // The monitor row belongs to the room pass, so the character stays intact.
+ // The six moving screen panels use the same cut in office.update().
  const foreground=[new T.Plane(new T.Vector3(0,0,1),0)]
  let lastCut=null
- function render(dirty,cut=null){
+ function render(dirty,cut=null,moving=false){
+  if(suspended)return
   if(dirty||shadowDirty||lastCut!==cut){
    lastCut=cut
    worldBack.multiplyMatrices(cam.matrixWorld,cam.projectionMatrixInverse)
@@ -190,8 +237,16 @@ export function studio(canvas){
    gl.render(room,cam);shadowDirty=false
    if(cut!==null)gl.clippingPlanes=[]
    gl.setRenderTarget(null)
+   cached=false
   }
-  gl.clear();gl.render(comp,cam);gl.render(actors,cam)
+  // Continuous orbit/zoom never pays the extra cache write.
+  if(!moving&&!cached){
+   gl.setRenderTarget(background)
+   gl.render(comp,cam)
+   gl.setRenderTarget(null)
+   cached=true
+  }
+  gl.clear();gl.render(cached?copy:comp,cam);gl.render(actors,cam)
  }
- return {cam,room,actors,resize,lighting,render,gl,invalidate:()=>{shadowDirty=true}}
+ return {cam,room,actors,resize,lighting,render,suspend,gl,invalidate:()=>{shadowDirty=true}}
 }

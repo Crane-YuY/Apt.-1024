@@ -44,7 +44,7 @@ export function createHub({home,codexHome,data,links=false}){
   for(const id of ids){
    const r=readers.get(id),label=names[id]
    if(!r){sources.push({id,label,enabled:false,ready:false,count:0,note:''});continue}
-   const a=r.codex?{ready:r.codex.ready,tasks:r.codex.list(),recent:r.codex.recent(),note:r.codex.ready?'':'等待本机会话目录'}:r.payload
+   const a=r.codex?{ready:r.codex.ready,...r.codex.read(),note:r.codex.ready?'':'等待本机会话目录'}:r.payload
    const count=tasks.length,keep=new Set()
    // Only the main window can opt in to display Codex names and summaries.
    const details=id==='codex'&&includeText===true

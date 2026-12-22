@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {createResident,names,prepareResident} from './cast'
+import {createResident,names,prepareResident,prunePetModels} from './cast'
 import {napClock,napOverlay,mayDoze} from './napController'
 import {nextQuip} from './banter'
 import {batch} from './render'
@@ -36,7 +36,7 @@ function desk(parent){
   rod(mug,0xffedcc,h(j*Math.PI/9),h((j+1)*Math.PI/9),.007)
  }
  const lid=group(stand,.03,.914,.616)
- lid.rotation.x=.35;lid.userData.dynamic=true
+ lid.rotation.x=.35
  box(lid,0x78584c,0,0,0,.51,.271,.031,.02)
  box(lid,0x22313f,0,0,-.017,.48,.255,.015,.012)
  box(lid,0xe7b987,0,0,.015,.498,.261,.018,.014)
@@ -46,6 +46,7 @@ function desk(parent){
   box(lid,0xfff1cc,a*.039,-.024,.026,.015,.048,.012,.003)
  }
  for(let i=0;i<6;i++)box(lid,i%2?0xb6eadb:0xd89f80,-.13+(i%3)*.012,.071-i*.027,-.027,.12+(i%3)*.051,.008,.006,.002)
+ batch(lid);lid.userData.dynamic=true
  batch(stand)
  stand.userData.lid=lid
  return stand
@@ -60,7 +61,7 @@ export async function petScene(view){
  document.body.append(view)
  const scene=new T.Scene()
  const cam=new T.OrthographicCamera(-1,1,1,-1,.1,20)
- const eco=petPrefs('eco',false),quality=petPrefs('quality','high')
+ const eco=petPrefs('eco',false),quality=petPrefs('quality','auto')
  const lowPower=!!eco||quality==='low'
  const gl=new T.WebGLRenderer({canvas:view,alpha:true,antialias:!lowPower,powerPreference:'low-power'})
  gl.setClearColor(0,0)
@@ -81,15 +82,23 @@ export async function petScene(view){
  const {state}=controls
  const naps=napClock(),snooze=napOverlay({pet:true,clock:naps,look(){heldTill=now+5}})
  const maySleep=snooze.enabled()
+ // Resizing clears the WebGL backbuffer. Commit a size change only together
+ // with a draw, never between presented frames or while moving the window.
+ let fitPending=true,fitAfter=0,lastWidth=0,lastHeight=0,lastRatio=0
+ function queueFit(){
+  fitPending=true
+ }
  function fit(){
+  fitPending=false
+  lastWidth=innerWidth;lastHeight=innerHeight;lastRatio=devicePixelRatio
   const box=petCamera(innerWidth,innerHeight,lineup.length||1,state.route)
   gap=box.gap
   cam.left=-box.halfW;cam.right=box.halfW;cam.top=box.halfH;cam.bottom=-box.halfH
   cam.position.set(0,box.y+1.05,5);cam.lookAt(0,box.y,0);cam.updateProjectionMatrix()
   controls.guide.style.top=box.guide+'px'
   optics=petQuality(quality,eco,lineup.length>1,devicePixelRatio)
-  if(gl.getPixelRatio()!==optics.ratio)gl.setPixelRatio(optics.ratio)
-  gl.setSize(innerWidth,innerHeight,false)
+  if(view.width!==Math.floor(innerWidth*optics.ratio)||view.height!==Math.floor(innerHeight*optics.ratio))
+   gl.setDrawingBufferSize(innerWidth,innerHeight,optics.ratio)
  }
  function resize(){
   const count=lineup.length||1
@@ -97,11 +106,13 @@ export async function petScene(view){
    layout=count+state.route
    send('layout',{count,route:state.route,lowPower})
   }
-  fit()
+  queueFit()
  }
  host.onPet('motion',v=>{speed=v})
- host.onPet('layout',fit)
- window.addEventListener('resize',fit)
+ host.onPet('layout',queueFit)
+ window.addEventListener('resize',()=>{
+  if(Math.abs(lastWidth-innerWidth)>1||Math.abs(lastHeight-innerHeight)>1||lastRatio!==devicePixelRatio)queueFit()
+ })
  function counts(){
   controls.counts(tasks,seats.size,jobs.filter(j=>lineup.includes(j.i)).length)
  }
@@ -109,30 +120,32 @@ export async function petScene(view){
   index=lead
   for(const i of lineup)if(!ids.includes(i)){
    const u=residents[i]
-   u.top.visible=false;u.detail(false)
+   u.petVisible(false)
   }
   lineup=ids
+  optics=petQuality(quality,eco,ids.length>1,devicePixelRatio)
   resize()
   for(const i of ids){
    const u=residents[i]??={...createResident(scene,i),...personality(i),
     i,name:names[i],sleep:0,seat:0,heading:0,chatWith:null,angle:-.26,step:0,
     quipDue:now+7,quipTo:0,signalUntil:0,lastPat:-9}
-   u.top.visible=true
+   u.petVisible(true)
    u.detail(optics.detail&&!u.isCustom?.(),()=>{})
   }
   controls.layout(ids,lead);counts()
  }
  // The next line-up can arrive before a GLB finishes decoding. Keep showing the
  // old row until all the characters we still want are ready, even on slow disks.
+ let pending=[]
  async function refresh(){
   const lead=desired,ids=companions(lead,jobs,state.group,lineup)
   const key=lead+':'+ids.join(',')
   if(planned===key)return
-  planned=key
+  planned=key;pending=ids
   const ticket=++generation
   try{
    for(const i of ids){
-    if(residents[i])continue
+    if(residents[i]?.top.visible)continue
     await prepareResident(i)
     if(ticket!==generation)return
    }
@@ -142,6 +155,9 @@ export async function petScene(view){
    planned='';desired=index
    if(!lineup.length)throw error
    console.warn('桌宠成员载入失败，保留当前成员。')
+  }finally{
+   if(ticket===generation)pending=[]
+   prunePetModels(lineup,pending)
   }
  }
  function switchTo(i){
@@ -159,9 +175,9 @@ export async function petScene(view){
  function startDrag(g){
   if(g.mode||gesture!==g)return
   g.mode='drag'
-  if(state.route==='walk')controls.routeTo('still')
   document.body.classList.add('petHeld')
   send('grab',{x:g.x,y:g.y})
+  if(state.route==='walk')controls.routeTo('still')
  }
  function press(e){
   if(gesture||state.through||e.button!==0)return
@@ -192,7 +208,10 @@ export async function petScene(view){
   if(!g||e.pointerId!=null&&g.pointer!==e.pointerId)return
   clearTimeout(g.timer);gesture=null
   document.body.classList.remove('petHeld')
-  if(g.mode==='drag'){send('drop');heldTill=now+3;return}
+  if(g.mode==='drag'){
+   send('drop');heldTill=now+3;fitAfter=performance.now()+90
+   queueFit();return
+  }
   if(e.type!=='pointerup'||state.through||g.mode||g.handle)return
   const u=residents[g.i]
   if(!u||now-u.lastPat<.24)return
@@ -301,7 +320,9 @@ export async function petScene(view){
  function loop(wall){
   requestAnimationFrame(loop)
   if(document.hidden&&!first)return
-  if(!first&&wall-then<(gesture?22:optics.frame))return
+  const fitNow=fitPending&&!dragging()&&wall>=fitAfter
+  if(!first&&!fitNow&&wall-then<(gesture?22:optics.frame))return
+  if(fitNow)fit()
   const dt=Math.min(.1,Math.max(0,(wall-then)/1000));then=wall;now+=dt
   if(state.auto&&!gesture&&!naps.active&&desired===index&&jobs.length&&now>heldTill&&(now>=due||!jobs.some(j=>j.i===index))){
    turn=(turn+1)%jobs.length;switchTo(jobs[turn].i);due=now+13

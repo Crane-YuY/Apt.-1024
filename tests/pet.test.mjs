@@ -50,6 +50,8 @@ test('pet camera fits four people, and shared or battery mode reduces detail',()
   assert(edge.y>row.y)
  }
  assert(petQuality('high',false,false,2).detail)
+ assert(petQuality('auto',false,false,2).frame>petQuality('high',false,false,2).frame)
+ assert(petQuality('auto',false,false,2).detail)
  assert(!petQuality('high',false,true,2).detail)
  assert(!petQuality('medium',true,false,2).detail)
  assert.equal(petQuality('high',true,true,2).ratio,1)

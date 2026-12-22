@@ -46,6 +46,14 @@ Residents follow the local clock for meals and rest. The apartment simulates wea
 
 ![A resident nods off at work and wakes up](docs/desk-nap.gif)
 
+## Keep resource use down
+
+**自动** (Auto) is the default for new installations. Existing manual choices are preserved. Change the quality under **公寓设置 → 自定义与系统 → 桌面**. Try **省电** (Power saver) on battery or switch to a pinned compact window while coding.
+
+With a stationary camera, Three.js reuses the shaded apartment and depth buffer. Residents, weather and computer screens update separately. Minimizing, hiding to the tray or entering pet mode stops rendering the main room. Large graphics buffers are released after about six seconds. Local task monitoring and reports keep running. Restoring the window may briefly reload graphics resources.
+
+![Compact view with an approval pending](docs/mini.png)
+
 ## Customize your setup
 
 Under **公寓设置 → 自定义与系统** (Settings → Customization & System), open the following sections.
@@ -77,6 +85,8 @@ npm start
 | --- | --- |
 | `npm test` | Run the automated checks with synthetic data. |
 | `npm run test:desktop` | Exercise the desktop app with isolated fixtures. Requires a graphical desktop. |
+| `npm run test:perf` | Measure frame rate, draw calls, CPU and private memory with synthetic tasks. See the [benchmark notes](docs/performance.md). |
+| `npm run test:drag` | Test drag stability, frame coverage and resizing at 125%, 150% and 175% display scaling. |
 | `npm run build` | Build the app into `dist/app`. |
 | `npm run package` | Create an unsigned Windows x64 portable build in `dist/AI公寓`. |
 

@@ -104,7 +104,7 @@ export function secondaryMotion(body,i,top){
  body.bind(rig,body.bindMatrix)
  if(lining)lining.bind(rig,lining.bindMatrix)
  old.dispose()
- let current=null,last=-1,yaw=0,nod=0,lean=0,lift=0,touch=0,lastStep=0
+ let last=-1,yaw=0,nod=0,lean=0,lift=0,touch=0,lastStep=0
  const state=new Float64Array(18),speed=new Float64Array(18)
  // Bounded damped torsion. The limits are in radians and the integration
  // interval stays below 1/100 s even when the compositor drops frames.
@@ -123,11 +123,8 @@ export function secondaryMotion(body,i,top){
   return p
  }
  return (t,type,pace,seat,sleep,raised,beat)=>{
-  if(body.geometry!==current){
-   current=body.geometry
-   partition(current,i,base)
-   if(lining)partition(lining.geometry,i,base)
-  }
+  partition(body.geometry,i,base)
+  if(lining)partition(lining.geometry,i,base)
   const head=bones[2].rotation
   const heading=top.rotation.y+bones[1].rotation.y+.5*head.y
   const tilt=head.x+bones[1].rotation.x

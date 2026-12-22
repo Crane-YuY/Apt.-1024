@@ -33,6 +33,11 @@ export function add(p,o,x=0,y=0,z=0){p.add(o);o.position.set(x,y,z);return o}
 export const mesh=(p,g,c,...pos)=>{const o=add(p,new T.Mesh(g,mat(c)),...pos);o.receiveShadow=o.castShadow=!o.material.transparent&&!o.material.isMeshBasicMaterial;return o}
 export function group(p,x=0,y=0,z=0,yaw=0){const g=add(p,new T.Group(),x,y,z);g.rotation.y=yaw;return g}
 const cube=new T.BoxGeometry(),sphere=new T.SphereGeometry(1,12,9),cache=new Map()
+// The room batch now owns the merged buffers. Dynamic nodes still own any
+// geometry they kept, so only drop references from the construction cache.
+export function releaseTemplates(){
+ for(const [key,value] of cache)if(value.isBufferGeometry)cache.delete(key)
+}
 function cached(key,create){ if(!cache.has(key))cache.set(key,create());return cache.get(key)}
 export function box(p,c,x,y,z,w,h,d,r=0){
  if(r>0)return mesh(p,cached([w,h,d,r].join(),()=>new RoundedBoxGeometry(w,h,d,1,Math.min(r,w/2,h/2,d/2))),c,x,y,z)

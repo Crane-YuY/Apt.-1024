@@ -44,22 +44,34 @@ function sew(g,i,ny){
   copyMap[k]=n+copies.length
   copies.push(k)
  }
- for(let k=0;k<ix.length;k++)if(side[Math.floor(k/3)]&&copyMap[ix[k]])ix[k]=copyMap[ix[k]]
+ // Pack both sleeves into a single contiguous upload range. Remap every
+ // vertex stream and triangle together, leaving face order and UV seams intact.
+ const order=new Uint32Array(n+copies.length)
+ let arm=0,base=0
+ for(let k=0;k<n;k++)if(!onArm[k]||onBody[k])arm++
+ for(let k=0;k<n;k++)order[k]=onArm[k]&&!onBody[k]?arm++:base++
+ for(let k=n;k<order.length;k++)order[k]=k
+ for(let k=0;k<ix.length;k++){
+  const v=ix[k]
+  ix[k]=side[Math.floor(k/3)]&&copyMap[v]?copyMap[v]:order[v]
+ }
  for(const attr of ['position','normal','tangent','uv','color']){
   const a=g.attributes[attr]
   if(!a)continue
   const m=a.itemSize
   const out=new a.array.constructor((n+copies.length)*m)
-  out.set(a.array)
-  for(let j=0;j<copies.length;j++)out.set(a.array.subarray(copies[j]*m,copies[j]*m+m),(n+j)*m)
+  for(let j=0;j<order.length;j++){
+   const dst=order[j]*m,src=(j<n?j:copies[j-n])*m
+   for(let d=0;d<m;d++)out[dst+d]=a.array[src+d]
+  }
   g.setAttribute(attr,new T.BufferAttribute(out,m,a.normalized))
  }
  const pos=g.attributes.position.array
  const src=g.attributes.skinIndex.data.array
  const ids=new Uint8Array((n+copies.length)*4)
  const weights=new Uint8Array(ids.length)
- for(let k=0;k<ids.length/4;k++){
-  const v=k<n?k:copies[k-n]
+ for(let j=0;j<order.length;j++){
+  const v=j<n?j:copies[j-n],k=order[j]
   const x=Math.abs(pos[k*3]),y=pos[k*3+1],z=pos[k*3+2]
   if(onArm[v]&&(!onBody[v]||k>=n)){
    const t=((x-.154)*dx+(y-sy)*dy+(z-.005)*dz)/len2
@@ -104,7 +116,7 @@ function sew(g,i,ny){
   for(const side of [body,arm]){
    const t=pb.length/4
    for(const v of u16(side)){
-    const k=side===arm&&copyMap[v]?copyMap[v]:v
+    const k=side===arm&&copyMap[v]?copyMap[v]:order[v]
     pq.push(...pos.subarray(k*3,k*3+3))
     c.setRGB(col[at++]/255,col[at++]/255,col[at++]/255,T.SRGBColorSpace)
     pc.push(c.r,c.g,c.b)
@@ -172,13 +184,12 @@ export function embrace(torso,neck,i,ny,eye,body){
  body.bind(new T.Skeleton(bones,inv),body.bindMatrix)
  old.dispose()
  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.9})
- let backing,asset
+ let backing
  function fit(){
-  if(asset===body.geometry)return
-  asset=body.geometry
+  const asset=body.geometry
   if(!patches.has(asset))patches.set(asset,sew(asset,i,ny))
   const geometry=patches.get(asset)
-  asset.addEventListener('dispose',()=>geometry.dispose())
+  if(backing?.geometry===geometry)return
   if(!backing){
    backing=new T.SkinnedMesh(geometry,material)
    backing.name='内衬'
@@ -202,8 +213,7 @@ export function embrace(torso,neck,i,ny,eye,body){
   z.crossVectors(x,axis)
   return q.setFromRotationMatrix(basis.makeBasis(x,axis,z))
  }
- return (arms,t,raised,variant)=>{
-  fit()
+ function hold(arms,t,raised,variant){
   for(const {s,upper,palm,elbow,strength} of arms){
    const wave=variant===3,cheer=variant===4
    const f=wave&&s===1?0:raised
@@ -244,4 +254,5 @@ export function embrace(torso,neck,i,ny,eye,body){
    }
   }
  }
+ return {hold,fit}
 }

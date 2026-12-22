@@ -18,7 +18,7 @@ export function petQuality(tier,eco,group,deviceRatio){
  const low=eco||level==='low'
  const density=low?1:level==='high'?2:1.5
  return {detail:!low&&!group,ratio:Math.min(deviceRatio,density,group?1.3:2),
-  frame:eco?76:low?49:group?39:level==='high'?23:31}
+  frame:eco?76:low?49:group||tier==='auto'?39:level==='high'?23:31}
 }
 export function petCamera(width,height,count,route){
  const unit=Math.max(1,Math.min((height-65)/2.12,width/(1.88*count)))

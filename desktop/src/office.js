@@ -333,7 +333,7 @@ function mug(g,x,y,z){
     const grip=new THREE.Mesh(new THREE.TorusGeometry(.03,.007,6,12),new THREE.MeshStandardMaterial({color:cream}))
   grip.position.set(x+.058,y+.065,z);g.add(grip)
 }
-function deskRow(p,z,row,display,wide,keys){
+function deskRow(p,z,row,display,wide,keys,screens){
   const desk=group(p,0,0,z-.65)
   soft(desk,0,.035,0,7.3,1.67,.63)
   for(let i=0;i<3;i++){
@@ -376,7 +376,8 @@ function deskRow(p,z,row,display,wide,keys){
       const m=group(screen,s*.344,0,.04,-s*.177)
       box(m,black,0,0,0,.695,.413,.045,.014)
       box(m,iron,0,-.198,.022,.662,.011,.006)
-      print(m,s<0?display[idx]:wide[(i+row)%3],0,.004,.023,.674,.38)
+      const panel=print(m,s<0?display[idx]:wide[(i+row)%3],0,.004,.023,.674,.38)
+      if(s<0)screens[idx]=panel
       box(m,amber,.313,-.197,.026,.009,.004,.004)
     }
     const pad=group(g,.027,.001,.219,.011*(idx-3))
@@ -762,19 +763,23 @@ function ideas(p){
   glow(p,10.391,1.27,3.52,.433,.168)
 }
 
-export function createOffice(parent){
+export function createOffice(parent,actors){
   const p=group(parent)
   // Bind by chair instead of character. An unused seat shows the idle editor.
   const displays=Array.from({length:6},(_,i)=>canvasMaterial(512,300,c=>drawEditor(c,i%3,-1),true))
   const wallpaper=[0,1,2].map(i=>canvasMaterial(512,300,c=>skyline(c,i),true))
   const keys=canvasMaterial(900,320,keyboard)
   rug(p,0,4.036,6.969,4.82,0xb5a189)
-  for(let i=0;i<2;i++)deskRow(p,3.05+2.7*i,i,displays,wallpaper,keys)
+  // Keep desk and monitor frames cached while the editor surfaces change.
+  const screens=[]
+  for(let i=0;i<2;i++)deskRow(p,3.05+2.7*i,i,displays,wallpaper,keys,screens)
+  for(const screen of screens)actors.attach(screen)
   plant(p,-3.962,.012,1.513,1.164)
   plant(p,3.956,.012,1.514,1.221)
   ideas(p)
   const previous=displays.map(()=>-1)
-  return {update(t,busy,people=[]){
+  return {update(t,busy,people,cut){
+    for(const screen of screens)screen.visible=cut===null||screen.position.z>=cut
     displays.forEach((m,i)=>{
       const worker=people.find(u=>busy.has(u.i)&&u.to.screen===i)
       const current=worker?Math.floor(t*3):-1

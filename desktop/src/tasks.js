@@ -252,7 +252,9 @@ export function activityUI(people,avatar,select,dismiss){
     if(u<top||u+bh>base)continue
     for(const f of [0,-.34,.34,-.71,.71,-1,1,-1.4,1.4]){
      const l=fitX(x+bw*f)
-     const cost=Math.hypot(l-ox,(u-oy)*1.28)+penalty(placed,l,u)*8+penalty(rects,l,u)*.5+(delta>0?20:0)
+     const distance=Math.hypot(l-ox,(u-oy)*1.28)+(delta>0?20:0)
+     if(distance>=best)continue
+     const cost=distance+penalty(placed,l,u)*8+penalty(rects,l,u)*.5
      if(cost<best){left=l;up=u;best=cost}
     }
     if(best<.1)break

@@ -45,7 +45,18 @@ function scanner(relative,scan){
   cache.pending=(async()=>{
    const file=join(home,...relative)
    try{
-    if(!(await stat(file)).isFile())return unavailable('未找到本机会话库')
+    const base=await stat(file)
+    if(!base.isFile())return unavailable('未找到本机会话库')
+    // An idle SQLite adapter need not reopen the database for each tick.
+    // Include the WAL, and periodically read even without a timestamp change
+    // because Windows can defer it for the lifetime of a database writer.
+    let stamp
+    if(!cache.result?.tasks.length&&!cache.result?.recent.length){
+     const wal=await stat(file+'-wal').catch(()=>null)
+     stamp=[base.ino,base.size,base.mtimeMs,wal?.ino,wal?.size,wal?.mtimeMs].join('/')
+     if(cache.result?.ready&&!cache.result.note&&cache.stamp===stamp&&
+        now>=cache.checked&&now-cache.checked<4300)return cache.result
+    }
     const {DatabaseSync}=await import('node:sqlite')
     const read=fn=>{
      const conn=new DatabaseSync(file,{readOnly:true,allowExtension:false,timeout:35})
@@ -71,6 +82,8 @@ function scanner(relative,scan){
     cache.start=start
     tasks.sort((a,b)=>a.start-b.start||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id))
     recent.sort((a,b)=>b.time-a.time)
+    cache.checked=now
+    cache.stamp=stamp
     return {ready:true,tasks,recent}
    }catch(e){
     if(e.code==='ENOENT'||e.code==='ENOTDIR')return unavailable('未找到本机会话库')

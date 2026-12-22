@@ -47,6 +47,13 @@ try{
  const rect=()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('#pet')).getBounds())
  const start=await rect()
  assert.equal(await pet.locator('.petBadge').count(),1)
+ // Cycle away and back to a released model, including superseded requests.
+ const first=await pet.locator('#petInfo').getAttribute('data-member')
+ await pet.evaluate(()=>{for(let i=0;i<3;i++)document.getElementById('petNext').click()})
+ await pet.waitForFunction(id=>Number(document.querySelector('#petInfo').dataset.member)===(Number(id)+3)%8,first)
+ await pet.evaluate(()=>{for(let i=0;i<3;i++)document.getElementById('petPrev').click()})
+ await pet.waitForFunction(id=>document.querySelector('#petInfo').dataset.member===id,first)
+ await pet.locator('#petInfo.working').waitFor()
  await hit('#petMore');await hit('#petGroup')
  await pet.waitForFunction(()=>document.querySelectorAll('.petBadge.working').length===4)
  await pet.waitForFunction(width=>innerWidth>width,start.width)

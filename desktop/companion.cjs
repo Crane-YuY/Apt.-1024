@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url')
 module.exports=function companion(win,config,file,save,throttle){
  let pet,tray,hotTimer,timeout,start,pending=false,pass=false,inside=false,closing=false
  let route='still',count=1,lowPower=false,mover=null,grab=null,direction=-1,walking=0,held=false
- let edgeX=0,lastStep=0
+ let edgeX=0,lastStep=0,extent=null
  const notify=()=>{if(!win.isDestroyed())win.webContents.send('cabin:companion',!!pet&&pet.isVisible())}
  function matches(e){
   return !!pet&&!pet.isDestroyed()&&pet.webContents===e.sender&&e.senderFrame===e.sender.mainFrame&&e.senderFrame.url===pathToFileURL(file).href+'#pet'
@@ -28,7 +28,7 @@ module.exports=function companion(win,config,file,save,throttle){
   win.show();throttle();notify();save()
  }
  function mouse(){
-  if(!pet||!pet.isVisible())return
+  if(!pet||!pet.isVisible()||grab)return
   const c=screen.getCursorScreenPoint(),b=pet.getBounds()
   const x=c.x-b.x,y=c.y-b.y
   const over=x>=0&&x<b.width&&y>=0&&y<b.height
@@ -55,9 +55,13 @@ module.exports=function companion(win,config,file,save,throttle){
  }
  function geometry(size,anchor){
   const base=[194,250,316,390][size]||250
-  const a=screen.getDisplayMatching(anchor).workArea
-  const w=Math.min(a.width,Math.round(base*(1+.81*(count-1))))
-  const h=Math.min(a.height,Math.round(base*1.29))
+  const display=screen.getDisplayMatching(anchor),a=display.workArea
+  // Align the outer extent to the four-DIP pixel grid. Chromium rounds the
+  // far edge of a transparent Windows window outwards at 125% and 150%.
+  const inset=process.platform==='win32'&&[1.25,1.5].includes(display.scaleFactor)?1:0
+  const extentFor=(value,limit)=>Math.min(4*Math.floor(limit/4),4*Math.round(value/4))-inset
+  const w=extentFor(base*(1+.81*(count-1)),a.width)
+  const h=extentFor(base*1.29,a.height)
   const x=anchor.x+Math.round((anchor.width-w)/2)
   const y=route==='walk'?a.y+a.height-h:anchor.y+anchor.height-h
   return {x:Math.max(a.x,Math.min(x,a.x+a.width-w)),y:Math.max(a.y,Math.min(y,a.y+a.height-h)),width:w,height:h}
@@ -65,6 +69,12 @@ module.exports=function companion(win,config,file,save,throttle){
  function store(){
   if(!pet||pet.isDestroyed()||!pet.isVisible())return
   config.petRect=pet.getBounds();save()
+ }
+ // setPosition() round-trips the current physical size through integer
+ // DIPs. On fractional Windows scales that rounding can grow the window on
+ // every move. Always use the requested extent, never a measured size.
+ function move(x,y){
+  pet.setBounds({x,y,...extent},false)
  }
  // Work-area coordinates are Electron DIPs. No window titles, pixels or other applications are read.
  function speed(v){
@@ -82,14 +92,14 @@ module.exports=function companion(win,config,file,save,throttle){
    const x=Math.max(a.x,Math.min(a.x+a.width-grab.w,p.x-grab.dx))
    const y=Math.max(a.y,Math.min(a.y+a.height-grab.h,p.y-grab.dy))
    if(x!==grab.x||y!==grab.y){
-    pet.setPosition(x,y,false)
+    move(x,y)
     grab.x=x;grab.y=y
    }
    return
   }
   if(route!=='walk'||held||pet._over&&!pass){speed(0);return}
   const b=pet.getBounds(),a=screen.getDisplayMatching(b).workArea
-  const end=a.x+a.width-b.width
+  const end=a.x+a.width-extent.width
   if(end<=a.x){speed(0);return}
   const stride=Math.max(38,b.height*.189)
   edgeX+=direction*dt*stride
@@ -98,7 +108,7 @@ module.exports=function companion(win,config,file,save,throttle){
   }
   speed(direction)
   const x=Math.round(edgeX)
-  if(x!==b.x)pet.setPosition(x,b.y,false)
+  if(x!==b.x)move(x,a.y+a.height-extent.height)
  }
  function motionTimer(){
   clearInterval(mover)
@@ -107,13 +117,21 @@ module.exports=function companion(win,config,file,save,throttle){
  }
  function drop(){
   if(!grab)return
+  const {w,h}=grab
   grab=null
-  reflow();store()
+  const b=pet.getBounds()
+  const target=geometry(config.petSize??1,b)
+  if(target.width!==w||target.height!==h||route==='walk')reflow()
+  else{edgeX=b.x;lastStep=Date.now();motionTimer()}
+  store();mouse()
  }
  function reflow(){
   if(!pet||pet.isDestroyed()||grab)return
   const pos=geometry(config.petSize??1,pet.getBounds())
-  pet.setMinimumSize(1,1);pet.setMaximumSize(8192,8192);pet.setBounds(pos)
+  const b=pet.getBounds()
+  const changed=extent.width!==pos.width||extent.height!==pos.height
+  extent={width:pos.width,height:pos.height}
+  if(changed||Math.abs(pos.x-b.x)>1||Math.abs(pos.y-b.y)>1)pet.setBounds(pos,false)
   edgeX=pos.x;lastStep=Date.now();motionTimer()
   pet.webContents.send('cabin:layout',{count,route})
  }
@@ -126,6 +144,7 @@ module.exports=function companion(win,config,file,save,throttle){
   const last=config.petRect
   const anchor=last&&['x','y','width','height'].every(k=>Number.isFinite(last[k]))?last:{x:a.x+a.width-260,y:a.y+a.height-345,width:238,height:323}
   const pos=geometry(config.petSize??1,anchor)
+  extent={width:pos.width,height:pos.height}
   const child=pet=new BrowserWindow({
    title:'AI公寓 · 桌宠',...pos,show:false,frame:false,transparent:true,backgroundColor:'#00000000',
    hasShadow:false,resizable:false,maximizable:false,minimizable:false,fullscreenable:false,skipTaskbar:true,
@@ -133,7 +152,8 @@ module.exports=function companion(win,config,file,save,throttle){
     preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,
     backgroundThrottling:false,webgl:true,webSecurity:true,spellcheck:false}
   })
-  child.setMenu(null);child.setBounds(pos)
+  child.setMenu(null)
+  child.setMinimumSize(1,1);child.setMaximumSize(8192,8192);child.setBounds(pos,false)
   child.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   child.webContents.on('will-navigate',e=>e.preventDefault())
   child.webContents.on('will-attach-webview',e=>e.preventDefault())
@@ -162,14 +182,14 @@ module.exports=function companion(win,config,file,save,throttle){
   }
   if(command==='hold'){held=!!value;return}
   if(command==='grab'&&!grab&&!pass&&pet.isVisible()){
-   const b=pet.getBounds(),p=screen.getCursorScreenPoint()
+   const b=pet.getBounds()
    const dx=value?.x,dy=value?.y
    if(!Number.isFinite(dx)||!Number.isFinite(dy)||dx<0||dy<0||dx>b.width||dy>b.height)return
-   grab={w:b.width,h:b.height,dx:Math.round(dx),dy:Math.round(dy),began:Date.now()}
+   grab={w:extent.width,h:extent.height,x:b.x,y:b.y,dx:Math.round(dx),dy:Math.round(dy),began:Date.now()}
    speed(0);motionTimer();step();return
   }
-  if(command==='drop')return drop()
-  if(command==='size'&&(value===1||value===-1)){
+  if(command==='drop'){if(grab)step();return drop()}
+  if(command==='size'&&!grab&&(value===1||value===-1)){
    const size=Math.max(0,Math.min(3,(config.petSize??1)+value))
    if(size===(config.petSize??1))return
    config.petSize=size

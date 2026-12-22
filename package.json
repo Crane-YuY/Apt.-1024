@@ -1,6 +1,6 @@
 {
   "name": "ai-apartment",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "AI公寓 · 用 Three.js 展示本机 AI 编程任务和子代理的工作状态",
   "type": "module",
@@ -12,7 +12,9 @@
     "build": "node desktop/build.mjs",
     "start": "npm run build && electron dist/app",
     "package": "npm run build && node tools/package.mjs",
-    "test": "node --test tests/antigravity-check.mjs tests/test-buddy-zcode.mjs tests/test-dsh-claude.mjs tests/hub-check.mjs tests/dialogue-check.mjs tests/assets.test.mjs tests/work-log.mjs tests/living.test.mjs tests/pet.test.mjs tests/studio.test.mjs",
+    "test": "node --test tests/antigravity-check.mjs tests/test-buddy-zcode.mjs tests/test-dsh-claude.mjs tests/hub-check.mjs tests/dialogue-check.mjs tests/assets.test.mjs tests/work-log.mjs tests/living.test.mjs tests/pet.test.mjs tests/studio.test.mjs tests/budget.test.mjs",
+    "test:perf": "npm run build && node tests/benchmark.mjs",
+    "test:drag": "npm run build && node tests/drag-desktop.mjs 1.25 && node tests/drag-desktop.mjs 1.5 && node tests/drag-desktop.mjs 1.75",
     "test:desktop": "npm run build && node tests/desktop.cjs && node tests/pet-desktop.mjs && node tests/studio-desktop.mjs",
     "icon": "node desktop/icon/build-icon.mjs"
   },

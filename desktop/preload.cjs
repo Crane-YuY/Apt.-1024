@@ -4,7 +4,7 @@ contextBridge.exposeInMainWorld('cabin',{
  mesh:(index,level)=>ipcRenderer.invoke('cabin:mesh',index,level),
  pet:(cmd,val)=>ipcRenderer.send('cabin:pet',cmd,val),
  bootPet:()=>ipcRenderer.invoke('cabin:pet:boot'),
- onPet:(topic,cb)=>{if(['through','over','cycle','companion','motion','layout','workboard','notice'].includes(topic))ipcRenderer.on('cabin:'+topic,(_,value)=>cb(value))},
+ onPet:(topic,cb)=>{if(['through','over','cycle','companion','motion','layout','workboard','notice','suspended'].includes(topic))ipcRenderer.on('cabin:'+topic,(_,value)=>cb(value))},
  setSources:(ids,includeText)=>ipcRenderer.invoke('cabin:sources',ids,includeText===true),
  work:(action,arg)=>ipcRenderer.invoke('cabin:work',action,arg),
  openTask:key=>ipcRenderer.invoke('cabin:open-task',key),

@@ -1,8 +1,8 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 
-// A per-resident lookup grid keeps weight transfer linear in the imported vertex count.
-function weights(reference,geometry,neck){
+// All meshes in a single import use the same index. Release it with the import.
+function weightIndex(reference){
  const src=reference.getAttribute('position'),joint=reference.getAttribute('skinIndex'),weight=reference.getAttribute('skinWeight')
  const key=(x,y,z)=>(x+40)*10000+(y+40)*100+(z+40)
  const grid=new Map(),cell=v=>Math.round(v*16)
@@ -11,7 +11,10 @@ function weights(reference,geometry,neck){
   if(!grid.has(k))grid.set(k,[])
   grid.get(k).push(i)
  }
- const p=geometry.getAttribute('position'),ids=new Uint8Array(p.count*4),w=new Float32Array(p.count*4)
+ return {src,joint,weight,grid,cell,key}
+}
+function weights({src,joint,weight,grid,cell,key},geometry,neck){
+ const p=geometry.getAttribute('position'),ids=new Uint8Array(p.count*4),w=new Uint8Array(p.count*4)
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i),ix=cell(x),iy=cell(y),iz=cell(z)
   let best=-1,dist=Infinity
@@ -25,23 +28,26 @@ function weights(reference,geometry,neck){
   }
   if(best<0){
    ids[i*4]=y>neck?2:y<.38?(x<0?7:8):y>.55?1:0
-   w[i*4]=1
+   w[i*4]=255
   }else for(let k=0;k<4;k++){
    ids[i*4+k]=joint.getComponent(best,k)
-   w[i*4+k]=weight.getComponent(best,k)
+   w[i*4+k]=weight.array[best*4+k]
   }
  }
  geometry.setAttribute('skinIndex',new T.BufferAttribute(ids,4))
- geometry.setAttribute('skinWeight',new T.BufferAttribute(w,4))
+ geometry.setAttribute('skinWeight',new T.BufferAttribute(w,4,true))
 }
-function release(tree){
- if(!tree)return
- tree.removeFromParent()
- const materials=new Set(),textures=new Set()
- tree.traverse(o=>{
-  o.geometry?.dispose()
-  for(const m of [o.material].flat())if(m)materials.add(m)
- })
+function release(...trees){
+ const materials=new Set(),textures=new Set(),geometries=new Set()
+ for(const tree of trees){
+  if(!tree)continue
+  tree.removeFromParent()
+  tree.traverse(o=>{
+   if(o.geometry)geometries.add(o.geometry)
+   for(const m of [o.material].flat())if(m)materials.add(m)
+  })
+ }
+ for(const g of geometries)g.dispose()
  for(const m of materials){
   for(const v of Object.values(m))if(v?.isTexture)textures.add(v)
   m.dispose()
@@ -49,14 +55,16 @@ function release(tree){
  for(const texture of textures){texture.dispose();texture.image?.close?.()}
 }
 export function customAppearance(index,rig,body,reference,neck,detail){
+ const lining=rig.getObjectByName('内衬')
  let active=null,epoch=0
  function releaseCustom(){
   epoch++
-  release(active);active=null;body.visible=true
+  release(active);active=null;body.visible=lining.visible=true
  }
  async function refresh(){
   const ticket=++epoch
   const next=new T.Group()
+  let scene
   try{
    const data=await window.cabin.wardrobe('read',index)
    if(ticket!==epoch)return
@@ -67,7 +75,7 @@ export function customAppearance(index,rig,body,reference,neck,detail){
     return url
    })
    const model=await new GLTFLoader(manager).parseAsync(data,'')
-   const scene=model.scene
+   scene=model.scene
    if(ticket!==epoch){release(scene);return false}
    scene.updateMatrixWorld(true)
    const bounds=new T.Box3().setFromObject(scene)
@@ -76,24 +84,25 @@ export function customAppearance(index,rig,body,reference,neck,detail){
    const scale=1.8/size.y
    const normalization=new T.Matrix4().makeScale(scale,scale,scale)
    normalization.multiply(new T.Matrix4().makeTranslation(-center.x,-bounds.min.y,-center.z))
+   const lookup=weightIndex(reference())
    scene.traverse(o=>{
     if(!o.isMesh)return
     const geom=o.geometry.clone()
     geom.morphAttributes={}
     geom.applyMatrix4(new T.Matrix4().multiplyMatrices(normalization,o.matrixWorld))
     if(!geom.getAttribute('normal'))geom.computeVertexNormals()
-    weights(reference,geom,neck)
+    weights(lookup,geom,neck)
     const item=new T.SkinnedMesh(geom,o.material)
     item.bind(body.skeleton,body.bindMatrix)
     item.frustumCulled=false;item.castShadow=item.receiveShadow=true
     next.add(item)
    })
-   scene.traverse(o=>o.geometry?.dispose())
    if(!next.children.length)throw Error('Empty model')
+   scene.traverse(o=>o.geometry?.dispose())
    detail(false);release(active)
-   active=next;rig.add(next);body.visible=false
+   active=next;rig.add(next);body.visible=lining.visible=false
    return true
-  }catch{release(next);return false}
+  }catch{release(scene,next);return false}
  }
  refresh()
  return {refreshCustom:refresh,releaseCustom,isCustom:()=>!!active}

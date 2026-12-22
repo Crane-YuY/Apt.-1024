@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {setTimeout as delay} from 'node:timers/promises'
 import {randomUUID} from 'node:crypto'
-import {mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync} from 'node:fs'
+import {mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, utimesSync} from 'node:fs'
 import {join} from 'node:path'
 import {createHub} from '../desktop/source-hub.mjs'
 import {seed,temporaryHome} from './fake-agents.mjs'
@@ -188,5 +188,40 @@ test('only current anonymous handles can resolve to a local Codex thread',async 
   finish()
   await until(hub,data=>!data.tasks.length)
   assert.equal(hub.locate(s.tasks[0].key),null)
+ }finally{hub.close()}
+})
+
+test('cold Codex tails resume, long rows and delayed Windows timestamps stay visible',async t=>{
+ const options=sandbox(t)
+ const root=join(options.codexHome,'sessions')
+ const locks=join(options.codexHome,'thread-writer-locks')
+ mkdirSync(root,{recursive:true})
+ mkdirSync(locks)
+ const old=new Date(Date.now()-86400000)
+ const row=(type,payload,date=new Date())=>JSON.stringify({timestamp:date.toISOString(),type,payload})+'\n'
+ const header=id=>row('session_meta',{id,base_instructions:'x'.repeat(290000)},old)
+ const cold=randomUUID(),live=randomUUID()
+ const history=join(root,'rollout-'+cold+'.jsonl')
+ const other=join(root,'rollout-'+live+'.jsonl')
+ writeFileSync(join(locks,cold+'.lock'),'')
+ writeFileSync(history,header(cold)+row('event_msg',{type:'task_complete'},old))
+ writeFileSync(other,header(live)+row('event_msg',{type:'task_started'})+
+  row('event_msg',{type:'agent_message',phase:'commentary',message:'x'.repeat(6400)}))
+ utimesSync(other,old,old)
+ const hub=createHub({...options,links:true})
+ try{
+  const up=await until(hub,s=>s.tasks.length===1)
+  assert.equal(hub.locate(up.tasks[0].key),live)
+  assert.equal(up.recent.length,0)
+  appendFileSync(history,row('event_msg',{type:'task_started'})+
+   row('event_msg',{type:'patch_apply_begin'}))
+  utimesSync(history,old,old)
+  const resumed=await until(hub,s=>s.tasks.length===2)
+  const active=resumed.tasks.find(task=>hub.locate(task.key)===cold)
+  assert.equal(active.stage,'修改文件')
+  appendFileSync(history,row('event_msg',{type:'task_complete'}))
+  const finished=await until(hub,s=>s.tasks.length===1&&s.recent.length===1)
+  assert.equal(finished.recent[0].key,active.key)
+  assert.equal(hub.locate(active.key),null)
  }finally{hub.close()}
 })

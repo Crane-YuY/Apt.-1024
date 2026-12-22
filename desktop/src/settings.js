@@ -23,8 +23,8 @@ export function configureStudio({people,avatar,dismiss,decor,quality,setQuality,
   <nav><button data-value="sysPane">桌面</button><button data-value="modelPane">住户造型</button><button data-value="homePane">家具布置</button></nav>
   <section id="sysPane">
    <h3>画质</h3>
-   <div id="visualQuality" class="segments"><button data-value="low">低</button><button data-value="medium">中</button><button data-value="high">高</button></div>
-   <p>窗口切到后台时自动降帧。省电模式优先使用低画质。</p>
+   <div id="visualQuality" class="segments"><button data-value="auto">自动</button><button data-value="low">低</button><button data-value="medium">中</button><button data-value="high">高</button></div>
+   <p>自动档根据窗口和帧率调整清晰度。最小化后暂停绘制，省电模式优先使用低画质。</p>
    <h3>桌面行为</h3>
    <div id="systemFlags"></div>
    <div class="version"><b id="currentVersion"></b><button id="queryVersion">检查更新</button></div>

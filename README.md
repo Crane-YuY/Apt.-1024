@@ -4,6 +4,8 @@
 
 <p align="center"><strong>方便让大家具象化地管理自己的赛博牛马。</strong></p>
 
+<p align="center">形象为粉丝二创，非官方，如有侵权请联系删除</p>
+
 <p align="center">Windows x64 · Electron · Three.js · 本机读取 · 多 Agent 联动</p>
 
 开了三个编程对话，又派出两个子代理？公寓里就有五个人起身干活。有人去电脑前敲键盘，有人翻档案，还有人趴下睡着了。点开头顶的气泡，就能看到谁在跑测试、谁在等你确认。

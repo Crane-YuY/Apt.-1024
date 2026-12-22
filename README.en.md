@@ -40,6 +40,7 @@ If nobody moves, check Auto mode and each source's status. The app needs recent,
 | Follow a resident | Click a resident or choose one under **成员**. Click **摸摸** to interact. Press Esc to leave the close-up. |
 | Keep the app beside your editor | With the window focused, press Ctrl + Shift + M for compact mode or Ctrl + Shift + P for always on top. |
 | Bring residents onto the desktop | Click **桌宠**, then **•••** for up to four companions, walking or sitting. Drag the name to move, scroll to resize and use the house icon to return. |
+| Turn off click-through | Click the yellow **关闭穿透** button at the top right of the pet window. You can also right-click the tray icon and uncheck **鼠标穿透**. |
 | Wake a sleepy coworker | Click the floating zZZ, then choose **叫醒** (Wake) or **鞭策** (Nudge). Try **公寓设置 → 打盹演示** for a preview. |
 
 Residents follow the local clock for meals and rest. The apartment simulates weather locally. Off duty, residents chat, make coffee and act out short scenes. **公寓闲聊 → 梗图鉴** collects 192 lines across the eight residents. [Dialogue references](desktop/同人梗出处.md)

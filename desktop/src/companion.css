@@ -57,14 +57,20 @@ html.companion,html.companion body,.companion #view{background:transparent!impor
 #petActions #petAuto,#petActions #petThrough{flex:1.55;font-size:11px}
 .through #petActions{width:35px;margin:0}
 .through #petActions button:not(#petHome){display:none}
-.through .petBadge{opacity:.85}
+.through #petBadges{position:absolute;inset:0 94px auto 0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);justify-items:center}
+.through #petBadges .petBadge{position:relative;top:5px;left:auto!important;transform:none;max-width:calc(100% - 6px);padding:7px 8px;gap:4px;pointer-events:none}
+.through .petBadge strong{flex:none}
+.through #petBadges .petBadge span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+@media(max-width:215px){.through #petBadges .petBadge:not(.saying) span{display:none}}
+#petExitThrough{position:absolute;right:4px;top:4px;width:86px;height:30px;padding:0;gap:4px;z-index:15;pointer-events:auto;white-space:nowrap;font-size:13px;font-weight:700;color:#372313;background:#ffce73;border:1px solid #fff0bc;border-radius:15px;box-shadow:0 0 0 1px #412b1bc9,0 2px 6px #20150850}
+#petExitThrough[hidden]{display:none}
+#petExitThrough:hover,#petExitThrough:focus-visible{background:#ffe2a1}
+#petExitThrough:active{background:#f1b454;transform:none}
 .response{position:absolute;z-index:3;pointer-events:none;transform:translate(-50%,-100%);background:#335949;color:#fff7da;padding:7px 13px;font-weight:600;box-shadow:0 3px 9px #251a1440;border-radius:14px;white-space:nowrap;animation:land .32s ease-out}
 .response.failure{background:#753c30}
 @keyframes land{from{transform:translate(-50%,-70%) scale(.82);opacity:.1}}
 #sceneLabel{position:fixed;top:50px;left:15px;z-index:3;background:var(--cream);color:var(--ink);box-shadow:var(--shadow);padding:0 16px;font-size:13px;height:34px}
 .compact #sceneLabel{top:38px;left:8px;font-size:11px;height:23px;padding:0 9px}
-.through #petInfo i{background:transparent;border:1px solid #fff7dc}
-.through #petInfo:after{content:"穿透";color:#dbceb6;font-size:10px;white-space:nowrap}
 .compact #comfort{top:36px;max-height:calc(100dvh - 81px)}
 #comfort #playStory{color:#fff8eb;background:#566950}
 .night #comfort #playStory{background:#567364}

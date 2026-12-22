@@ -9,6 +9,10 @@ export function petControls({initial,names,onChange,cycle}){
  wrap.id='petControls'
  wrap.innerHTML=`
   <div id="petBadges"></div>
+  <button id="petExitThrough" title="关闭鼠标穿透，恢复桌宠互动" hidden>
+   <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><path d="M3 2.5 5.5 16l4-4 4.5 5 2.5-2.5-4.5-5 5-2Z"/></svg>
+   关闭穿透
+  </button>
   <div id="petGuide" aria-hidden="true"></div>
   <button id="petNotice" hidden title="回公寓查看工作动态"></button>
   <section id="petOptions" aria-label="桌宠设置" hidden>
@@ -37,7 +41,15 @@ export function petControls({initial,names,onChange,cycle}){
  btn('petPrev','上一位','‹',()=>cycle(-1))
  const follow=btn('petAuto','自动跟随工作成员','跟随',()=>setFollow(!state.auto))
  btn('petNext','下一位','›',()=>cycle(1))
- const pass=btn('petThrough','开启鼠标穿透，点小房子返回','穿透',()=>send('pass'))
+ const pass=btn('petThrough','开启鼠标穿透，点头顶的「关闭穿透」恢复互动','穿透',()=>send('pass',true))
+ const exitThrough=$('petExitThrough')
+ exitThrough.onclick=()=>send('pass',false)
+ // Forwarded mouse moves can reach the button before the next cursor poll.
+ for(const control of [exitThrough,$('petHome')]){
+  for(const type of ['mouseenter','mouseleave']){
+   control.addEventListener(type,()=>{if(state.through)send('hot')})
+  }
+ }
  btn('petSmaller','缩小','−',()=>send('size',-1))
  btn('petBigger','放大','+',()=>send('size',1))
  const more=btn('petMore','多人同屏、散步与靠窗坐','•••',()=>options(panel.hidden))
@@ -70,6 +82,7 @@ export function petControls({initial,names,onChange,cycle}){
  function passMode(v){
   options(false)
   state.through=v;document.body.classList.toggle('through',v)
+  exitThrough.hidden=!v
   pass.setAttribute('aria-pressed',String(v))
  }
  host.onPet('through',passMode);host.onPet('cycle',cycle)
@@ -118,7 +131,12 @@ export function petControls({initial,names,onChange,cycle}){
   put(b.lastChild,'textContent',text)
  }
  window.addEventListener('keydown',e=>{
-  if(e.key==='Escape')panel.hidden?send('back'):options(false)
+  if(e.key==='Escape'){
+   if(e.repeat)return
+   if(state.through)send('pass',false)
+   else if(panel.hidden)send('back')
+   else options(false)
+  }
   if(e.key==='ArrowRight')cycle(1)
   if(e.key==='ArrowLeft')cycle(-1)
  })

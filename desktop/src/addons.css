@@ -56,7 +56,7 @@
 #petInfo.saying{width:max-content;white-space:normal;line-height:1.35;padding:4px 9px;font-size:11px}
 #petInfo.saying :is(i,strong){display:none}
 #petInfo.saying span{white-space:normal;text-align:center;color:#fff8e5;text-overflow:clip}
-@media(max-width:215px){#petInfo.saying{font-size:10px}.through #petInfo.saying:after{display:none}}
+@media(max-width:215px){#petInfo.saying{font-size:10px}}
 #sourceRows .sourceRow{padding-block:8px}
 .sheet.extra{z-index:35}
 .compact .sheet.extra{z-index:35}
@@ -68,7 +68,7 @@
 #taskPanel .taskWho :is(.threadTag,.agentTag){white-space:nowrap}
 #sourcePanel[aria-busy] .sourceRow{cursor:progress}
 @media(max-width:265px){#petInfo.working{gap:4px;padding:6px 8px;font-size:11px}}
-@media(max-width:215px){#petInfo.working{gap:3px;padding:6px;font-size:10px}#petInfo.working span{white-space:normal;line-height:1.25;overflow-wrap:anywhere;text-align:center}.through #petInfo.working i{display:none}}
+@media(max-width:215px){#petInfo.working{gap:3px;padding:6px;font-size:10px}#petInfo.working span{white-space:normal;line-height:1.25;overflow-wrap:anywhere;text-align:center}}
 
 #napPanel{position:fixed;z-index:12;display:flex;gap:4px;align-items:center;transform:translate(-50%,-100%);white-space:nowrap;pointer-events:none;line-height:1.15;color:#423b34;filter:drop-shadow(0 2px 4px #271f2529)}
 #napPanel[hidden],#napPanel [hidden],#napReply:empty,#napSnap{display:none}

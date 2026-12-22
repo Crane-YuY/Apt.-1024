@@ -1,6 +1,6 @@
 {
   "name": "ai-apartment",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "private": true,
   "description": "AI公寓 · 用 Three.js 展示本机 AI 编程任务和子代理的工作状态",
   "type": "module",

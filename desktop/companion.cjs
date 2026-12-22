@@ -19,7 +19,7 @@ module.exports=function companion(win,config,file,save,throttle){
   finish()
  }
  function finish(){
-  pending=false;clearInterval(hotTimer);clearTimeout(timeout);clearInterval(mover)
+  pending=false;clearTimeout(hotTimer);clearTimeout(timeout);clearInterval(mover)
   grab=null;held=false;walking=0;count=1;route='still'
   screen.removeListener('display-removed',reflow)
   screen.removeListener('display-metrics-changed',reflow)
@@ -28,17 +28,22 @@ module.exports=function companion(win,config,file,save,throttle){
   win.show();throttle();notify();save()
  }
  function mouse(){
+  clearTimeout(hotTimer)
   if(!pet||!pet.isVisible()||grab)return
-  const c=screen.getCursorScreenPoint(),b=pet.getBounds()
+  const c=screen.getCursorScreenPoint(),b=pet.getContentBounds()
   const x=c.x-b.x,y=c.y-b.y
   const over=x>=0&&x<b.width&&y>=0&&y<b.height
-  // Leave the small house handle interactive even when all character pixels are click-through.
-  const intercept=pass&&!(x>=0&&x<44&&y>=b.height-45&&y<=b.height)
+  // Coordinates and the CSS buttons are both in DIPs. Leave a few pixels of
+  // tolerance around #petExitThrough (86 x 30, inset 4) and the house.
+  const control=over&&((x>=b.width-94&&y<38)||(x<44&&y>=b.height-45))
+  const intercept=pass&&!control
   if(intercept!==inside){
    inside=intercept
    pet.setIgnoreMouseEvents(intercept,intercept?{forward:true}:{})
   }
   if(over!==pet._over){pet._over=over;pet.webContents.send('cabin:over',over)}
+  const near=pass&&x>=-48&&x<b.width+48&&y>=-48&&y<b.height+48
+  hotTimer=setTimeout(mouse,near?24:100)
  }
  function rebuildTray(){
   tray.setContextMenu(Menu.buildFromTemplate([
@@ -48,8 +53,9 @@ module.exports=function companion(win,config,file,save,throttle){
    {type:'separator'},{label:'退出AI公寓',click:()=>app.quit()}
   ]))
  }
- function toggle(){
-  pass=!pass;config.through=pass
+ function toggle(enabled=!pass){
+  if(pass===enabled)return
+  pass=enabled;config.through=pass
   pet.webContents.send('cabin:through',pass)
   mouse();rebuildTray();save()
  }
@@ -97,7 +103,7 @@ module.exports=function companion(win,config,file,save,throttle){
    }
    return
   }
-  if(route!=='walk'||held||pet._over&&!pass){speed(0);return}
+  if(route!=='walk'||held||pet._over&&!inside){speed(0);return}
   const b=pet.getBounds(),a=screen.getDisplayMatching(b).workArea
   const end=a.x+a.width-extent.width
   if(end<=a.x){speed(0);return}
@@ -195,14 +201,15 @@ module.exports=function companion(win,config,file,save,throttle){
    config.petSize=size
    reflow();store();return
   }
-  if(command==='pass'&&tray)return toggle()
+  if(command==='pass'&&tray&&typeof value==='boolean')return toggle(value)
+  if(command==='hot'&&tray&&pass)return mouse()
   if(command==='ready'&&pending){
    pending=false;clearTimeout(timeout)
    tray=new Tray(nativeImage.createFromPath(path.join(__dirname,'apartment.ico')))
    tray.setToolTip('AI公寓 · 点击回到公寓');tray.on('click',returnHome);rebuildTray()
    pet.showInactive()
    win.hide();throttle();notify()
-   hotTimer=setInterval(mouse,100);mouse()
+   mouse()
   }
  })
  win.on('close',event=>{if(!event.defaultPrevented){closing=true;returnHome()}})

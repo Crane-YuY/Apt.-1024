@@ -1,0 +1,14 @@
+'use strict'
+const {contextBridge,ipcRenderer}=require('electron')
+contextBridge.exposeInMainWorld('cabin',{
+ mesh:(index,level)=>ipcRenderer.invoke('cabin:mesh',index,level),
+ pet:(cmd,val)=>ipcRenderer.send('cabin:pet',cmd,val),
+ bootPet:()=>ipcRenderer.invoke('cabin:pet:boot'),
+ onPet:(topic,cb)=>{if(['through','over','cycle','companion'].includes(topic))ipcRenderer.on('cabin:'+topic,(_,value)=>cb(value))},
+ setSources:(ids,includeText)=>ipcRenderer.invoke('cabin:sources',ids,includeText===true),
+ inbox:()=>ipcRenderer.invoke('cabin:inbox'),
+ tasks:includeText=>ipcRenderer.invoke('cabin:tasks',includeText===true),
+ state:()=>ipcRenderer.invoke('cabin:state'),
+ onChange:callback=>ipcRenderer.on('cabin:state',(_event,data)=>callback(data)),
+ command:cmd=>ipcRenderer.send('cabin:control',cmd)
+})

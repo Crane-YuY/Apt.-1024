@@ -1,0 +1,117 @@
+.sheet.extra{position:fixed;top:98px;right:var(--s);width:min(356px,calc(100vw - 24px));display:flex;flex-direction:column;align-items:stretch;padding:10px 14px 12px;max-height:min(565px,calc(100dvh - 122px));overflow:hidden;z-index:15;font-size:13px}
+.extra .row{justify-content:flex-start;gap:5px;padding:0;flex-shrink:0}
+.extra .row .close,#comfort #closeComfort{margin-left:auto}
+.extra .row button{height:32px;width:28px;padding:0}
+#comfort #fromComfort{margin-left:8px;color:var(--warm);height:26px;padding-inline:7px}
+.sheet .shelfLink{margin-left:auto;font-size:12px;height:27px;padding:0 10px;color:var(--ink);background:#8c98631c}
+.sheet .shelfLink:hover,#comfort #fromComfort:hover{background:#8c986334}
+.sheet .shelfLink+.close{margin-left:6px}
+.extra .subrow{display:flex;align-items:center;justify-content:space-between;color:var(--warm);font-size:12px;min-height:33px;padding:0 5px;flex-shrink:0}
+.extra .subrow strong{color:var(--ink);font-size:13px}
+#onlyCodex,#customFolder{color:#496a4c;font-size:12px;font-weight:600;height:27px;padding:0 5px}
+.night :is(#onlyCodex,#customFolder){color:#bfdca3}
+#sourceFoot{color:var(--warm);font-size:12px;line-height:1.6;padding:9px 6px 0}
+#customFolder{display:block;padding:0}
+#sourceScroll,#fanLines{overflow:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin;scrollbar-color:#ae9d7e77 transparent}
+#sourceRows .sourceRow{width:100%;height:auto;padding:10px 8px 10px 6px;border-radius:9px;text-align:left;gap:10px;justify-content:flex-start}
+.sourceRow i{height:7px;width:7px;border-radius:50%;background:#a5a094;flex:none}
+.sourceRow[aria-checked=true] i{background:#e09649}
+.sourceRow[data-ready=true] i{background:#6b995c}
+.sourceRow small{display:block;color:var(--warm);font-size:11px;margin-top:1px;white-space:normal}
+.sourceRow b{font-size:11px;color:var(--warm);font-weight:400;margin-left:auto}
+.sourceRow strong{font-size:14px;font-weight:600}
+.sourceRow em{display:block;width:32px;height:19px;background:#ada99e;border-radius:12px;padding:3px;flex:none;transition:background .18s}
+.sourceRow em:before{display:block;content:'';background:#fff;border-radius:50%;height:13px;width:13px;transition:transform .16s;box-shadow:0 1px 2px #34250f30}
+.sourceRow[aria-checked=true] em{background:#527958}
+.sourceRow[aria-checked=true] em:before{transform:translateX(13px)}
+.sourceRow[aria-checked=true]{background:#82976310}
+.sourceRow:hover{background:#997f5c22}
+#sourceRows{display:grid;gap:3px}
+#sourcePanel[aria-busy] #sourceRows{opacity:.75}
+#fanFaces{display:flex;align-items:center;flex-shrink:0;justify-content:space-between;padding:8px 3px 6px}
+#fanFaces button{width:11%;border-radius:50%;aspect-ratio:1;height:auto;padding:0;display:block}
+#fanFaces .avatar{display:block;width:100%;height:100%;aspect-ratio:1;border-radius:50%}
+#fanFaces button[aria-pressed=true]{outline:2px solid #c08c43;outline-offset:1px}
+#fanLines button{box-sizing:border-box;display:flex;justify-content:flex-start;align-items:baseline;gap:10px;border-radius:8px;text-align:left;white-space:normal;width:100%;height:auto;line-height:1.55;font-size:13px;padding:10px 8px}
+#fanLines button:nth-child(odd){background:#a38a6410}
+#fanLines button:hover{background:#cbab6b30}
+#fanLines span{color:var(--warm);font-variant-numeric:tabular-nums;font-size:11px;flex:none}
+.compact .sheet.extra{top:37px;right:6px;max-height:calc(100dvh - 81px);width:min(342px,calc(100vw - 12px));padding:7px 10px}
+.compact #sourcePanel{right:auto;left:6px}
+.compact .extra .row button,.compact .sheet .shelfLink{height:24px}
+.compact #sourceRows .sourceRow{padding:6px}
+.compact .extra .subrow{min-height:25px;font-size:11px}
+.compact #fanFaces{padding:4px}
+.compact #fanFaces button{max-width:28px}
+.compact #fanLines button{padding:6px}
+@media(max-height:280px){
+ .compact #taskPanel #taskSummary{position:static;text-overflow:ellipsis;margin:0}
+ .compact #taskPanel .row{min-height:23px}
+ .compact #fanShelf .subrow span{display:none}
+ .compact #fanShelf .subrow{min-height:20px}
+ .compact #chatPanel .row{min-height:24px}
+ .compact #fanShelf,.compact #sourcePanel{max-height:calc(100dvh - 42px)}
+}
+@media(max-width:840px){#desktopBar #miniStatus span{max-width:126px;overflow:hidden;text-overflow:ellipsis}}
+#petInfo.saying{width:max-content;white-space:normal;line-height:1.35;padding:4px 9px;font-size:11px}
+#petInfo.saying :is(i,strong){display:none}
+#petInfo.saying span{white-space:normal;text-align:center;color:#fff8e5;text-overflow:clip}
+@media(max-width:215px){#petInfo.saying{font-size:10px}.through #petInfo.saying:after{display:none}}
+#sourceRows .sourceRow{padding-block:8px}
+.sheet.extra{z-index:35}
+.compact .sheet.extra{z-index:35}
+#sourcePanel:not([hidden])~#toast,#fanShelf:not([hidden])~#toast{pointer-events:none}
+#sourceFoot{padding-top:6px}
+#sourceRows .sourceRow b{flex:none}
+#sourceRows .sourceRow span{min-width:0}
+#sourceRows .sourceRow small{overflow-wrap:anywhere}
+#taskPanel .taskWho :is(.threadTag,.agentTag){white-space:nowrap}
+#sourcePanel[aria-busy] .sourceRow{cursor:progress}
+@media(max-width:265px){#petInfo.working{gap:4px;padding:6px 8px;font-size:11px}}
+@media(max-width:215px){#petInfo.working{gap:3px;padding:6px;font-size:10px}#petInfo.working span{white-space:normal;line-height:1.25;overflow-wrap:anywhere;text-align:center}.through #petInfo.working i{display:none}}
+
+#napPanel{position:fixed;z-index:12;display:flex;gap:4px;align-items:center;transform:translate(-50%,-100%);white-space:nowrap;pointer-events:none;line-height:1.15;color:#423b34;filter:drop-shadow(0 2px 4px #271f2529)}
+#napPanel[hidden],#napPanel [hidden],#napReply:empty,#napSnap{display:none}
+#napPanel button{pointer-events:auto;border:none;color:#423b34;background:transparent;border-radius:14px;height:29px;padding:0 10px;font-size:13px;line-height:1;min-width:0}
+#napPanel #napZoom{
+ --lift:54px;--drift:24px;--letter:23px;
+ position:absolute;bottom:0;left:-16px;width:48px;height:calc(var(--lift) + 12px);
+ padding:0;overflow:visible;background:none;box-shadow:none;pointer-events:auto
+}
+#napPanel.near #napZoom{--lift:clamp(52px,10vh,110px);--drift:38px;--letter:31px}
+#napZoom i{
+ position:absolute;left:2px;bottom:0;opacity:0;color:#37416a;
+ font:italic 900 var(--letter)/1 Georgia,serif;
+ -webkit-text-stroke:3px #fff9ec;paint-order:stroke fill;
+ transform-origin:50% 70%;text-shadow:0 2px 4px #37274638;
+ animation:snoozeFloat 2.7s linear infinite;pointer-events:none;will-change:transform,opacity
+}
+#napZoom i:nth-child(2){animation-delay:.9s}
+#napZoom i:nth-child(3){animation-delay:1.8s}
+@keyframes snoozeFloat{
+ 0%{transform:translate(0,0) scale(.2) rotate(-13deg);opacity:0}
+ 12%{transform:translate(-2px,calc(var(--lift)*-.12)) scale(.49) rotate(-9deg);opacity:1}
+ 39%{transform:translate(calc(var(--drift)*.52),calc(var(--lift)*-.40)) scale(.78) rotate(5deg);opacity:1}
+ 68%{transform:translate(calc(var(--drift)*.45),calc(var(--lift)*-.69)) scale(1.02) rotate(-7deg);opacity:.97}
+ 100%{transform:translate(var(--drift),calc(-1*var(--lift))) scale(1.38) rotate(8deg);opacity:0}
+}
+#napPanel.near #napBtns{position:absolute;left:clamp(50px,9vw,128px);bottom:3px}
+body.napClose #bubbles,body.napClose #speech{visibility:hidden}
+#napBtns,#napReply{pointer-events:auto;padding:3px;border-radius:18px;background:#fffaf0;font-weight:600;font-size:13px}
+#napPanel #wakeUp{background:#345849;color:white}
+#napPanel #hurryUp{color:#914424}
+#napPanel #hurryUp:hover{background:#ffebd2}
+#napPanel #wakeUp:hover{background:#497660}
+#napReply{padding:7px 13px;pointer-events:none}
+#napPanel[data-phase=squeeze] #napSnap{display:block;position:absolute;left:58%;top:85%;width:clamp(45px,7vw,96px);transform-origin:100% 10%;animation:napSnap .55s ease-out both;overflow:visible}
+@keyframes napSnap{0%{opacity:0;transform:rotate(60deg) scale(.65)}22%{opacity:1;transform:rotate(0)}50%{opacity:1;transform:rotate(-6deg)}100%{opacity:0;transform:translateY(-4px) scale(1.13)}}
+.companion #napPanel{top:20%;left:50%;transform:translateX(-50%);z-index:9}
+.companion #napPanel #napZoom{--lift:11vh;--drift:12px;--letter:17px;left:-26vw;bottom:-5px}
+.companion #napPanel.near #napBtns{left:0;bottom:6vh;transform:translateX(-22%)}
+.companion #napReply{position:relative;top:-12vh}
+.companion body:has(#napPanel:not([hidden])) #petInfo{visibility:hidden}
+.companion .through #napBtns{display:none}
+@media(max-width:500px){#napPanel button{font-size:12px;height:24px;padding:0 8px}#napPanel.near #napZoom{--lift:36px;--letter:18px;--drift:14px}}
+#napPanel{min-height:1px;min-width:1px}
+#napPanel.near #napBtns{transition:none}
+@media (max-width:500px){#napPanel.near #napBtns button{font-size:11px;padding-inline:7px}}

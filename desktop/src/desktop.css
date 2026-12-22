@@ -1,0 +1,94 @@
+#desktopBar{display:flex;align-items:center;position:fixed;z-index:40;inset:0 0 auto;height:35px;padding-left:12px;gap:6px;background:var(--cream);color:var(--ink);border-bottom:1px solid #82704c20;-webkit-app-region:drag}
+#desktopBar strong{font-size:14px;letter-spacing:.07em;font-family:"Microsoft YaHei",sans-serif}
+#desktopBar #grip{flex:1;min-width:14px;align-self:stretch}
+#desktopBar button{height:27px;min-width:30px;padding:0 9px;gap:6px;font-size:12px;font-weight:500;border-radius:8px;-webkit-app-region:no-drag}
+#desktopBar button svg{width:15px;height:15px}
+#desktopBar #miniStatus{color:var(--warm);margin-left:4px;font-size:12px}
+#miniStatus i{border-radius:50%;width:6px;height:6px;margin-right:2px;background:#6b9259;box-shadow:0 0 0 3px #6b925917}
+.work #miniStatus i{background:#bd6b2e;box-shadow:0 0 0 3px #bd6b2e20}
+#desktopBar #stayAbove[aria-pressed=true]{color:#fff9ec;background:#3f6654}
+#stayAbove[aria-pressed=false] svg{transform:rotate(37deg)}
+#desktopBar #miniSwitch{background:#9883651c;margin-right:3px}
+#desktopBar :is(#miniSwitch,#stayAbove):hover{background:#98836532}
+#desktopBar :is(#winMin,#winMax,#winClose){width:44px;height:34px;border-radius:0;margin-left:-6px}
+#desktopBar #winClose:hover{color:white;background:#bc503d}
+#desktopBar :is(#winMin,#winMax,#winClose) svg{width:14px;height:14px}
+#head,#miniStrip,#expand{display:none}
+#tools{top:49px;right:18px}
+#follow{top:46px;left:18px;transform:none}
+#guide,#taskPanel,#chatPanel{top:99px;max-height:calc(100dvh - 182px)}
+#load{top:34px}
+@media (max-width:915px){
+ #tools{gap:6px}
+ #tools .round,#tools #tasksButton{height:34px}
+ #tools .round{width:34px}
+ #follow{gap:3px;padding:4px}
+ #follow .who{min-width:96px}
+ #follow #portrait{display:none}
+}
+.compact #desktopBar{padding:0 0 0 9px;height:32px;gap:4px}
+.compact #desktopBar img{width:19px;height:19px}
+.compact #desktopBar strong{font-size:12px;letter-spacing:0}
+.compact #desktopBar button{min-width:25px;padding:0 6px;height:24px;gap:3px}
+.compact #desktopBar #miniStatus{font-size:11px;margin-left:1px}
+.compact #desktopBar :is(#winMin,#winMax,#winClose){width:32px;height:31px;margin-left:-4px}
+.compact #desktopBar :is(#miniSwitch,#stayAbove){min-width:28px}
+.compact #desktopBar :is(#miniSwitch,#stayAbove) span{display:none}
+@media (max-width:408px){.compact #desktopBar #winMax{display:none}}
+@media (max-width:363px){.compact #desktopBar strong{display:none}}
+.compact :is(#follow,#modes,#camera,#tools,#members,#speech,#labels){display:none}
+.compact .taskBubble{min-width:0;width:12px;height:12px;padding:0;border:2px solid #fff5de;background:#e89853;border-radius:50%;box-shadow:0 1px 4px #23140559}
+.compact .taskBubble[data-kind=agent]{background:#599583}
+.compact .taskBubble *,.compact .taskBubble:before,.compact .taskBubble:after{display:none}
+.compact #miniStrip{position:fixed;z-index:3;display:flex;align-items:center;bottom:0;left:0;right:0;height:39px;padding:3px 6px;gap:2px;background:var(--cream);border-top:1px solid #9a865c24}
+#miniStrip button{padding:0;flex:0 0 29px;width:29px;height:29px;gap:5px;border-radius:7px;color:var(--ink)}
+#miniStrip button svg{width:17px;height:17px}
+#miniStrip #miniMore svg{stroke-width:4px}
+#miniStrip #miniPerson{flex:1;width:auto;min-width:0;justify-content:flex-start;padding:0 4px;font-size:12px}
+#miniPerson .avatar{width:25px;height:25px}
+#miniPerson strong{font-weight:600}
+#miniPerson span:last-child{display:block;color:var(--warm);overflow:hidden;text-overflow:ellipsis;text-align:left}
+#miniPerson.saying span:last-child{color:var(--ink)}
+#miniPerson.saying strong{color:#b15e2d}
+.night #miniPerson.saying strong{color:#e5b582}
+@media(max-width:399px){
+ #miniStrip button{width:25px;flex-basis:25px}
+ #miniStrip #miniPerson{font-size:11px;padding:0 1px;gap:4px}
+ #miniPerson .avatar{width:21px;height:21px}
+}
+.compact :is(#miniOptions,#roster,#chatPanel,#taskPanel){
+ top:auto;bottom:44px;right:6px;left:auto;width:min(328px,100vw - 12px);
+ padding:8px;border-radius:13px;max-height:calc(100dvh - 81px);box-shadow:0 5px 22px #30181440,0 0 0 1px #87704d1c;
+}
+.compact #taskPanel{top:37px;bottom:auto;right:auto;left:6px}
+.compact :is(#activityList,#chatLog){min-height:0;flex:1 1 auto}
+.compact :is(#taskSummary,#taskPrefs,#rate,.row){flex-shrink:0;margin:0;padding:2px 3px}
+.compact :is(.close,#rate button,#taskPrefs button){height:24px}
+.compact #taskSummary{font-size:11px;margin:1px 0}
+.compact #taskPrefs button{font-size:11px}
+.compact .taskItem{padding:5px 3px}
+.compact .taskText{padding-top:3px}
+.compact #chatPanel>small{display:none}
+.compact .row h2{font-size:14px}
+.compact #roster{width:min(314px,100vw - 12px)}
+.compact #roster .row{position:sticky;top:-8px;z-index:1;background:var(--cream)}
+.compact #list button{height:37px;padding:3px 6px;gap:6px}
+.compact #list .avatar{height:28px;width:28px}
+.compact #list strong{font-size:13px}
+.compact #list small{font-size:11px}
+.compact #miniOptions{position:fixed;width:260px;display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+#miniOptions button{padding:0;height:33px;font-size:12px}
+#miniOptions button[aria-pressed=true]{background:var(--olive);color:#fff}
+#miniOptions button[data-option=pat]{background:#b35b311a}
+.compact #toast{bottom:49px}
+@media(max-height:297px){
+ .compact #taskPanel{padding:4px 7px}
+ .compact #taskPanel .row{padding:0}
+ .compact #taskPanel .row h2{font-size:12px}
+ .compact #taskSummary{position:absolute;left:64px;right:38px;top:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .compact #taskPrefs{padding:2px 1px 0}
+ .compact #taskPrefs button{height:21px}
+ .compact .taskItem{padding:3px 2px;font-size:12px}
+ .compact .taskText{padding-top:1px}
+ .compact .taskText span{font-size:11px}
+}

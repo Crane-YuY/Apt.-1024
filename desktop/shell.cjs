@@ -1,0 +1,200 @@
+'use strict'
+const {app, BrowserWindow, Menu, ipcMain, screen, session}=require('electron')
+const path=require('node:path')
+const fs=require('node:fs')
+const {pathToFileURL}=require('node:url')
+const here=path.dirname(process.execPath)
+const root=path.dirname(here)
+// Keep existing portable installs in place. Source builds must survive npm ci.
+const oldData=path.join(root,'数据')
+const {homedir}=require('node:os')
+const storage={userData:'偏好',sessionData:'缓存',crashDumps:'故障',logs:'日志'}
+function* dataRoots(){
+ const requested=process.env.AI_APARTMENT_HOME
+ // Explicit and portable paths take priority, even without a Windows profile.
+ if(requested&&path.isAbsolute(requested)){yield requested;return}
+ if(app.isPackaged&&path.basename(here)==='应用'&&fs.existsSync(oldData))yield oldData
+ for(const base of [process.env.APPDATA,process.env.XDG_CONFIG_HOME]){
+  if(base&&path.isAbsolute(base))yield path.join(base,'AI Apartment')
+ }
+ // Some Windows profiles do not expose a Roaming known folder.
+ try{yield path.join(app.getPath('appData'),'AI Apartment')}catch{}
+ if(process.env.LOCALAPPDATA&&path.isAbsolute(process.env.LOCALAPPDATA))yield path.join(process.env.LOCALAPPDATA,'AI Apartment')
+ try{const h=homedir();if(h&&path.isAbsolute(h))yield path.join(h,'.ai-apartment')}catch{}
+}
+function dataRoot(){
+ for(const candidate of dataRoots()){
+  try{
+   for(const d of Object.values(storage)){
+    const target=path.join(candidate,d)
+    fs.mkdirSync(target,{recursive:true})
+    fs.accessSync(target,fs.constants.W_OK)
+   }
+   return candidate
+  }catch{}
+ }
+}
+const data=dataRoot()
+try{
+ if(!data)throw Error('未能找到可写的本机数据目录')
+ for(const [key,sub] of Object.entries(storage))app.setPath(key,path.join(data,sub))
+}catch(e){
+ console.error('AI公寓启动失败',e.message)
+ if(!process.env.AI_APARTMENT_TEST)require('electron').dialog.showErrorBox('AI公寓无法启动','偏好目录不可用。请将 AI_APARTMENT_HOME 设为可写的绝对路径后再打开。')
+ app.exit(1)
+ return
+}
+app.setAppUserModelId('AIApartment.Desktop')
+const prefs=path.join(data,'窗口.json')
+const minW=320,minH=224
+const isSmall=b=>b.width<740||b.height<535
+let config={pinned:false,normal:null,mini:null,compact:false,maximized:false}
+try{Object.assign(config,JSON.parse(fs.readFileSync(prefs,'utf8')))}catch{}
+let buddy,win,monitor,saveTimer,changing=false,rendered=false
+const page=path.join(__dirname,'index.html')
+const url=pathToFileURL(page).href
+function frame(){
+ const {x,y}=win.getBounds()
+ const [width,height]=win.getContentSize()
+ return {x,y,width,height}
+}
+function state(){return {pinned:win.isAlwaysOnTop(),compact:isSmall(frame())&&!win.isMaximized()&&!win.isFullScreen(),maximized:win.isMaximized(),fullscreen:win.isFullScreen()}}
+function sync(){if(win&&!win.isDestroyed())win.webContents.send('cabin:state',state())}
+function save(){
+ clearTimeout(saveTimer)
+ if(!win||win.isDestroyed()||win.isMinimized()||win.isFullScreen())return
+ const max=win.isMaximized()
+ const b=frame()
+ config.maximized=max
+ config.pinned=win.isAlwaysOnTop()
+ config.compact=!max&&isSmall(b)
+ if(!max&&b.width>=minW-2&&b.height>=minH-2){
+  const key=isSmall(b)?'mini':'normal'
+  // Preserve DIP sizes across fractional display scaling and native frame rounding.
+  for(const k of ['width','height','x','y'])if(Math.abs(b[k]-config[key]?.[k])<=2)b[k]=config[key][k]
+  config[key]=b
+ }
+ try{fs.writeFileSync(prefs,JSON.stringify(config,null,2))}catch{}
+}
+function bounds(saved,small,display){
+ const valid=saved&&['x','y','width','height'].every(k=>Number.isFinite(saved[k])&&Math.abs(saved[k])<50000)&&isSmall(saved)===small
+ const a=(display|| (valid?screen.getDisplayMatching(saved):screen.getPrimaryDisplay())).workArea
+ const width=Math.round(Math.min(a.width,Math.max(minW,valid?saved.width:small?470:Math.min(1440,a.width*.86))))
+ const height=Math.round(Math.min(a.height,Math.max(minH,valid?saved.height:small?338:Math.min(950,a.height*.85))))
+ const x=valid?saved.x:a.x+(a.width-width)*(small?1:.5)-(small?18:0)
+ const y=valid?saved.y:a.y+(a.height-height)*(small?1:.5)-(small?18:0)
+ return {x:Math.round(Math.max(a.x,Math.min(a.x+a.width-width,x))),y:Math.round(Math.max(a.y,Math.min(a.y+a.height-height,y))),width,height}
+}
+function toggleMini(){
+ if(changing)return
+ if(win.isFullScreen()){win.once('leave-full-screen',()=>setTimeout(toggleMini,40));win.setFullScreen(false);return}
+ const small=state().compact
+ const current=screen.getDisplayMatching(win.getBounds())
+ save()
+ if(!small)config.backToMax=win.isMaximized()
+ changing=true
+ if(win.isMaximized())win.unmaximize()
+ const apply=()=>{
+  const key=small?'normal':'mini'
+  const target=bounds(config[key],!small,current)
+  config[key]=target
+  win.setBounds(target)
+  if(small&&config.backToMax)win.maximize()
+  changing=false;sync();save()
+ }
+ setTimeout(apply,50)
+}
+function updateThrottle(){
+ if(!win||win.isDestroyed())return
+ const limit=!win.isVisible()||win.isMinimized()||(rendered&&!win.isAlwaysOnTop())
+ if(win.webContents.getBackgroundThrottling()!==limit)win.webContents.setBackgroundThrottling(limit)
+}
+function pin(){win.setAlwaysOnTop(!win.isAlwaysOnTop(),'floating');updateThrottle();save();sync()}
+const controls={
+ rendered:()=>{rendered=true;updateThrottle()},
+ pin,small:toggleMini,close:()=>win.close(),minimize:()=>win.minimize(),
+ maximize:()=>win.isFullScreen()?win.setFullScreen(false):win.isMaximized()?win.unmaximize():win.maximize()
+}
+function trusted(e){return win&&!win.isDestroyed()&&e.sender===win.webContents&&e.senderFrame===win.webContents.mainFrame&&e.senderFrame.url===url}
+function restore(){
+ if(!win||win.isDestroyed())return
+ buddy?.returnHome()
+ if(win.isMinimized())win.restore()
+ win.show();win.focus()
+}
+async function ready(){
+ Menu.setApplicationMenu(null)
+ const {createHub}=await import('./source-hub.mjs')
+ const home=process.env.AI_APARTMENT_TEST==='1'&&path.isAbsolute(process.env.AI_APARTMENT_PROFILE||'')?process.env.AI_APARTMENT_PROFILE:homedir()
+ monitor=createHub({data,home,codexHome:process.env.CODEX_HOME||path.join(home,'.codex')})
+ session.defaultSession.setPermissionRequestHandler((_wc,_permission,answer)=>answer(false))
+ session.defaultSession.setPermissionCheckHandler(()=>false)
+ const startSmall=!!config.compact
+ const key=startSmall?'mini':'normal'
+ const initial=bounds(config[key],startSmall)
+ config[key]=initial
+ win=new BrowserWindow({
+  title:'AI公寓',frame:false,show:false,backgroundColor:'#f2e7d8',icon:path.join(__dirname,'apartment.ico'),
+  ...initial,minWidth:minW,minHeight:minH,
+  resizable:true,maximizable:true,fullscreenable:true,alwaysOnTop:Boolean(config.pinned),
+  webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,
+    nodeIntegration:false,webSecurity:true,webgl:true,backgroundThrottling:false,spellcheck:false}
+ })
+ win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+ win.webContents.on('will-navigate',e=>e.preventDefault())
+ win.webContents.on('will-attach-webview',e=>e.preventDefault())
+ buddy=require('./companion.cjs')(win,config,page,save,updateThrottle)
+ const ids=require('./residents.json')
+ ipcMain.handle('cabin:mesh',async(e,index,level)=>{
+  if(!trusted(e)&&!buddy.matches(e))return null
+  if(!Number.isInteger(index)||index<0||index>=ids.length||!['room','close'].includes(level))return null
+  const folder=path.join(__dirname,'assets',ids[index])
+  // Renderer requests only an index and a quality level, never a path.
+  return Promise.all(['glb','bin'].map(async ext=>{
+   const raw=await fs.promises.readFile(path.join(folder,level+'.'+ext))
+   return raw.byteOffset===0&&raw.buffer.byteLength===raw.length?raw.buffer:raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength)
+  }))
+ })
+ ipcMain.handle('cabin:tasks',(e,includeText)=>{
+  if(!trusted(e)&&!buddy.matches(e))return null
+  return monitor.snapshot(trusted(e)&&includeText===true)
+ })
+ ipcMain.handle('cabin:sources',(e,ids,includeText)=>{
+  if(!trusted(e))return null
+  try{return monitor.configure(ids,includeText===true)}catch{return null}
+ })
+ ipcMain.handle('cabin:inbox',async e=>{
+  if(!trusted(e))return false
+  try{
+   const dir=path.join(data,'任务接入')
+   fs.mkdirSync(dir,{recursive:true})
+   try{fs.copyFileSync(path.join(__dirname,'任务接入.md'),path.join(dir,'接入说明.md'),fs.constants.COPYFILE_EXCL)}catch{}
+   return !(await require('electron').shell.openPath(dir))
+  }catch{return false}
+ })
+ ipcMain.handle('cabin:state',e=>trusted(e)?state():null)
+ ipcMain.on('cabin:control',(e,cmd)=>{
+  if(trusted(e)&&typeof cmd==='string'&&Object.hasOwn(controls,cmd))controls[cmd]()
+ })
+ for(const ev of ['resize','move','maximize','unmaximize','restore','enter-full-screen','leave-full-screen','always-on-top-changed']){
+  win.on(ev,()=>{
+   if(changing||win.isMinimized())return
+   if(ev!=='move')sync()
+   clearTimeout(saveTimer);saveTimer=setTimeout(save,240)
+  })
+ }
+ win.on('minimize',()=>{clearTimeout(saveTimer);updateThrottle()})
+ win.on('restore',updateThrottle)
+ win.on('close',save)
+ win.on('closed',()=>{clearTimeout(saveTimer);win=null})
+ win.once('ready-to-show',()=>{win.setBounds(initial);if(config.maximized)win.maximize();win.showInactive();sync()})
+ await win.loadFile(page)
+}
+if(!app.requestSingleInstanceLock()){app.quit()}else{
+ app.on('second-instance',restore)
+ app.on('window-all-closed',()=>app.quit())
+ app.on('before-quit',()=>{monitor?.close()})
+ app.whenReady().then(ready).catch(err=>{
+  fs.writeFileSync(path.join(data,'启动错误.txt'),String(err?.stack||err));app.quit()
+ })
+}

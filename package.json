@@ -1,0 +1,27 @@
+{
+  "name": "ai-apartment",
+  "version": "1.4.0",
+  "private": true,
+  "description": "AI公寓 · 用 Three.js 展示本机 AI 编程任务和子代理的工作状态",
+  "type": "module",
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "node desktop/build.mjs",
+    "start": "npm run build && electron dist/app",
+    "package": "npm run build && node tools/package.mjs",
+    "test": "node --test tests/antigravity-check.mjs tests/test-buddy-zcode.mjs tests/test-dsh-claude.mjs tests/hub-check.mjs tests/dialogue-check.mjs tests/assets.test.mjs",
+    "test:desktop": "npm run build && node tests/desktop.cjs",
+    "icon": "node desktop/icon/build-icon.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "electron": "44.4.2",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1"
+  }
+}

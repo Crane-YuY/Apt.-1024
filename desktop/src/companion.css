@@ -1,0 +1,66 @@
+#desktopBar #petMode{background:#51715118;color:var(--ink)}
+#desktopBar #lifePrefs[aria-expanded=true],#desktopBar #petMode:hover{background:#51715132}
+@media(max-width:780px){#desktopBar :is(#petMode,#lifePrefs) span{display:none}}
+@media(max-width:465px){#desktopBar #lifePrefs{display:none}}
+@media(max-width:400px){#desktopBar #petMode{display:none}}
+#comfort{position:fixed;z-index:29;top:42px;right:10px;width:min(350px,calc(100vw - 20px));max-height:calc(100dvh - 52px);padding:10px 16px 15px;font-size:13px;overflow:auto}
+#comfort .line,#comfort .choice{display:flex;align-items:center;gap:6px;justify-content:space-between;margin:5px 0}
+#comfort .line:first-child{margin-top:0}
+#comfort button{min-width:0;padding:0 9px;height:31px;border-radius:9px;font-size:12px}
+#comfort :where(button:not(#closeComfort)){background-color:#a0917517}
+#comfort :where(button:hover:not(#housemates button)){background-color:#987c552e}
+#comfort .choice button{flex:1}
+#comfort .choice span{padding-right:12px}
+#comfort .choice button[aria-pressed=true],#comfort #toDesktop{background:#416253;color:#fffdf6}
+#comfort .toggles{border-bottom:1px solid #a6917436;padding:4px 0 13px;margin-bottom:10px}
+#comfort .toggles button{flex:1 0 auto;gap:5px;padding:0 5px}
+#comfort .toggles button:before{content:"";width:7px;height:7px;background:#92857150;border-radius:50%}
+#comfort .toggles button[aria-pressed=true]:before{background:#78ab67;box-shadow:0 0 0 3px #89aa7327}
+#comfort #closeComfort{font-size:20px}
+#comfort #housemates{gap:3px;padding:5px 0}
+#comfort #housemates button{padding:0;width:11%;border-radius:50%;aspect-ratio:1;height:auto}
+#comfort #housemates button[aria-pressed=true]{outline:2px solid #bd8745;outline-offset:1px}
+#housemates .avatar{width:100%;height:100%;aspect-ratio:1;border-radius:50%}
+#feeling{margin-right:auto;color:var(--warm);font-size:12px}
+#comfort .metrics{display:flex;justify-content:space-between;gap:12px}
+#comfort .metrics label{display:flex;align-items:center;gap:6px;font-size:12px;flex:1}
+#comfort meter{flex:1;min-width:20px;width:68px;height:9px}
+#comfort meter::-webkit-meter-bar{border:none;background:#ae9b762b}
+#comfort meter::-webkit-meter-optimum-value{background:#729968}
+#comfort #bond::-webkit-meter-optimum-value{background:#d49369}
+#today{color:var(--warm);margin:9px 0 13px;font-size:12px}
+#comfort #toDesktop{width:100%;height:34px}
+#comfort #toDesktop:hover{background:#355045}
+#toast{z-index:32}
+@media(max-width:360px){#comfort{padding:8px}#comfort #visit{font-size:11px;padding:0 4px}#feeling{font-size:11px}}
+.taskBubble[data-alert=wait]{--cream:#704620;background:var(--cream);color:#fff7da}
+#bubbles .taskBubble:is([data-alert=wait],[data-alert=error]) .bubbleType{color:#ffe5ad}
+#bubbles .taskBubble[data-alert=wait] strong:after{background:#ffe3a3;animation:none}
+#bubbles .taskBubble[data-alert=error] strong:after{background:#ffd4c8;animation:none}
+.taskBubble[data-alert=error]{--cream:#853d3d;background:var(--cream);color:#fff7ed}
+html.companion,html.companion body,.companion #view{background:transparent!important;margin:0;overflow:hidden}
+#petControls{position:fixed;inset:0;pointer-events:none;color:#fff6e9;font:12px/1.15 "Segoe UI","Microsoft YaHei",sans-serif}
+#petInfo,#petActions{position:absolute;display:flex;align-items:center;border-radius:14px;pointer-events:auto;box-shadow:0 2px 7px #17122330;background:#23272def}
+#petInfo{top:5px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 10px);padding:7px 11px;gap:6px;-webkit-app-region:drag}
+#petInfo i{flex:none;width:6px;height:6px;border-radius:50%;background:#aad69f}
+#petInfo.working i{background:#ffae69}
+#petInfo strong{white-space:nowrap}
+#petInfo span{color:#e8d6bd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#petActions{left:4px;right:4px;bottom:4px;justify-content:space-between;max-width:286px;margin:auto;padding:3px;opacity:0;transition:opacity .2s}
+:is(.welcome,.petOver,.through) #petActions,#petActions:hover,#petActions:focus-within{opacity:1}
+#petActions button{padding:0;min-width:0;flex:1;font-size:17px;color:inherit;height:26px;border-radius:10px}
+#petActions button:hover,#petActions [aria-pressed=true]{background:#517967}
+#petActions #petAuto,#petActions #petThrough{flex:1.55;font-size:11px}
+.through #petActions{width:35px;margin:0}
+.through #petActions button:not(#petHome){display:none}
+.through #petInfo{opacity:.85}
+.response{position:absolute;z-index:3;pointer-events:none;transform:translate(-50%,-100%);background:#335949;color:#fff7da;padding:7px 13px;font-weight:600;box-shadow:0 3px 9px #251a1440;border-radius:14px;white-space:nowrap;animation:land .32s ease-out}
+.response.failure{background:#753c30}
+@keyframes land{from{transform:translate(-50%,-70%) scale(.82);opacity:.1}}
+#sceneLabel{position:fixed;top:50px;left:15px;z-index:3;background:var(--cream);color:var(--ink);box-shadow:var(--shadow);padding:0 16px;font-size:13px;height:34px}
+.compact #sceneLabel{top:38px;left:8px;font-size:11px;height:23px;padding:0 9px}
+.through #petInfo i{background:transparent;border:1px solid #fff7dc}
+.through #petInfo:after{content:"穿透";color:#dbceb6;font-size:10px;white-space:nowrap}
+.compact #comfort{top:36px;max-height:calc(100dvh - 81px)}
+#comfort #playStory{color:#fff8eb;background:#566950}
+.night #comfort #playStory{background:#567364}

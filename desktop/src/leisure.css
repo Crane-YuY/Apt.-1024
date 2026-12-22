@@ -1,0 +1,63 @@
+#speech{position:fixed;inset:0;pointer-events:none}
+.chatBubble{position:absolute;display:block;width:max-content;max-width:clamp(147px,15vw,205px);padding:8px 13px 10px;line-height:1.48;border-radius:17px;background:var(--cream);color:var(--ink);font-size:14px;font-weight:500;box-shadow:0 5px 17px #3a23182b,0 1px 3px #33231421;animation:appear .21s ease-out;transition:opacity .24s ease;transform-origin:50% 100%;text-wrap:pretty}
+.chatBubble strong{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--tone);margin-bottom:1px}
+.chatBubble strong:before{content:'';width:6px;height:6px;border-radius:50%;background:var(--tone)}
+.chatBubble span{display:block}
+.chatBubble:after{content:'';position:absolute;pointer-events:none;left:var(--pin);top:calc(100% - 2px);transform-origin:center top;background:var(--cream);height:var(--length);width:2px;transform:rotate(var(--angle));box-shadow:1px 1px 3px #54453021}
+.chatBubble:before{content:'';position:absolute;top:calc(100% - 1px);left:calc(var(--pin) - 6px);border:solid transparent;border-width:8px 7px 0;border-top-color:var(--cream)}
+.chatBubble.flip:before{top:-7px;transform:rotate(180deg)}
+.chatBubble.flip:after{top:2px}
+.chatBubble.touched{max-width:241px;font-size:15px;padding:10px 16px 12px;border-radius:18px;animation:pop .38s cubic-bezier(.16,.94,.41,1.21)}
+.chatBubble.touched strong{font-size:13px}
+.chatBubble b{line-height:1;color:#fff9f2;font-size:16px;display:grid;place-items:center;position:absolute;top:-7px;right:-5px;border-radius:100%;width:24px;height:24px;background:var(--tone);border:2px solid var(--cream);transform:rotate(11deg)}
+.chatBubble.out{opacity:0}
+@keyframes appear{from{opacity:0;transform:translateY(4px)}}
+@keyframes pop{0%{opacity:.3;transform:scale(.81) translateY(5px)}75%{transform:scale(1.04)}}
+#chatPanel{position:fixed;right:var(--s);top:calc(var(--s) + 54px);width:min(333px,100% - var(--s)*2);padding:11px 14px;display:flex;align-items:stretch;flex-direction:column;overflow:hidden;max-height:min(580px,100dvh - var(--s)*2 - 124px)}
+#chatPanel .row{padding:0 0 7px 7px}
+#chatPanel>small{color:var(--warm);font-size:12px;text-align:center;padding:11px 0 2px;border-top:1px solid #ae946b33}
+#rate{display:flex;padding:4px;background:#99855a19;gap:3px;border-radius:22px;margin-bottom:6px}
+#rate button{height:31px;flex:1;font-size:13px;padding:0 9px;font-weight:500}
+#rate button[aria-pressed=true],#chatButton[aria-expanded=true]{background:var(--olive);color:#fff}
+#chatButton{transition:transform .17s}
+#chatButton.quiet{opacity:.7}
+#chatLog{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#ae9d7e77 transparent;overscroll-behavior:contain}
+#noChat{padding:20px 10px;font-size:13px;line-height:1.7;color:var(--warm)}
+.chatRow{width:100%;gap:10px;padding:11px 7px;display:flex;align-items:flex-start;justify-content:flex-start;text-align:left;border-radius:12px;height:auto;white-space:normal;line-height:1.45;font-size:13px}
+.chatRow .avatar{width:33px;height:33px}
+.chatRow div{flex:1}
+.chatRow small{float:right;font-size:11px;color:var(--warm)}
+.chatRow p{margin-top:3px}
+.chatRow strong{color:var(--tone)}
+.night .chatBubble strong,.night .chatRow strong{color:color-mix(in srgb,var(--tone),white 62%)}
+.night .chatBubble strong:before{background:currentColor}
+#follow #pat{width:auto;padding:0 11px;font-size:13px;font-weight:600;color:#a65532;background:#e8a48029}
+.night #follow #pat{color:#ffd8b6}
+#follow #pat:hover{color:white;background:#a56846}
+@media(min-width:901px) and (max-width:1110px){#follow{top:72px}}
+@media(min-width:1111px) and (max-width:1230px){#tasksButton span{display:none}}
+@media(max-width:650px){
+ #chatPanel{top:61px;max-height:calc(100dvh - 185px)}
+ .chatBubble{font-size:12px;max-width:133px;padding:6px 9px;border-radius:13px}
+ .chatBubble strong{font-size:10px}
+ .chatBubble.touched{font-size:13px;max-width:163px}
+ #chatButton{width:33px;height:35px}
+ #follow #pat{padding:0 9px}
+}
+@media(max-width:445px){
+ #follow{gap:2px;padding:4px}
+ #follow #pat{font-size:12px;padding-inline:7px}
+ #follow button{width:29px}
+ #follow .who{min-width:0;width:96px}
+ #follow #task{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+}
+@media(max-width:390px){
+ #tasksButton svg{display:none}
+ #head h1{font-size:17px}
+ #tools{gap:3px}
+ #tools .round{width:31px;height:32px}
+ #tasksButton{height:32px}
+}
+@media(prefers-reduced-motion:reduce){.chatBubble,.chatBubble.touched{animation:none;transition:none}}
+@media(min-width:901px) and (max-width:1180px){#follow{top:72px}}
+@media(min-width:1111px) and (max-width:1320px){#tasksButton span{display:none}}

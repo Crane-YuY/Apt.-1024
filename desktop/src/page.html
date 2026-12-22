@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<link rel="icon" href="apartment.png"><title>AI公寓 · AI Apartment</title>
+<style>/*style*/</style>
+</head>
+<body>
+<canvas id="view" aria-label="AI公寓三维全景，拖动旋转，滚轮缩放，双击靠近房间"></canvas>
+<div id="head">
+ <svg width="43" height="43" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 38h38M9 38V23L23 10l14 13v15M4 24 23 6l20 18M16 37V24h6v13m7-12v5m-2-2h5"/><path d="M32 13V7h5v11"/><circle cx="9" cy="10" r="4" fill="#bf783c" stroke="none"/></svg>
+ <div><h1>AI公寓</h1><div id="info"><span id="dot"></span><span id="status">休闲中</span><span class="bar"></span><time id="clock"></time></div></div>
+</div>
+<nav id="tools" aria-label="场景选项">
+ <button id="chatButton" class="round" aria-label="公寓闲聊" aria-expanded="false" aria-controls="chatPanel" title="公寓闲聊">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16.6C3.2 15.2 2 13.1 2 10.8 2 6.2 6.4 3 12 3s10 3.2 10 7.8-4.4 8-10 8c-1 0-1.8-.1-2.8-.3L4 21zM7.7 9v1.4M16.3 9v1.4M10 13q2 2 4 0"/></svg>
+ </button>
+ <button id="tasksButton" class="panel" aria-label="查看工作动态" aria-expanded="false" aria-controls="taskPanel" title="工作动态">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5l-5 4V18M7 9h10M7 13h6"/></svg>
+  <span>工作动态</span><b id="tasksCount">0</b>
+ </button>
+ <button id="names" class="round" data-icon="tag" aria-label="显示名字" title="显示名字"></button>
+ <button id="moon" class="round" data-icon="moon" aria-label="切换夜景" title="切换夜景"></button>
+ <button id="expand" class="round" data-icon="expand" aria-label="全屏" title="全屏"></button>
+ <button id="help" class="round" data-icon="help" aria-label="操作与联动说明" title="操作与联动说明"></button>
+</nav>
+<div id="labels"></div>
+<div id="bubbles"></div>
+<div id="speech" aria-live="polite" aria-relevant="additions"></div>
+<aside id="chatPanel" class="sheet" hidden aria-labelledby="chatTitle">
+ <div class="row"><h2 id="chatTitle">公寓闲聊</h2><button id="openFan" class="shelfLink">梗图鉴 ›</button><button class="close" data-icon="close" aria-label="关闭闲聊"></button></div>
+ <div id="rate" role="group" aria-label="闲聊频率">
+  <button data-frequency="0">安静</button><button data-frequency="1">偶尔聊</button><button data-frequency="2">常聊天</button>
+ </div>
+ <div id="chatLog"><p id="noChat">等大家聊上几句，就能在这里回看了。试试点一下公寓里的人物。</p></div>
+ <small>点击一条消息，跟随说话的成员</small>
+</aside>
+<aside id="taskPanel" class="sheet" hidden aria-labelledby="tasksHeading">
+ <div class="row"><h2 id="tasksHeading">工作动态</h2><button id="sourceButton" class="shelfLink">任务来源 ›</button><button data-icon="close" class="close" aria-label="关闭工作动态"></button></div>
+ <div id="taskSummary"></div>
+ <div id="activityList"></div>
+ <div id="taskPrefs">
+  <button id="showBubbles" aria-pressed="true">头顶气泡</button>
+  <button id="hideText" aria-pressed="false" title="隐藏对话标题、子代理名和进度摘要">隐藏内容</button>
+ </div>
+</aside>
+<aside id="sourcePanel" class="sheet extra" hidden aria-labelledby="sourceHeading">
+ <div class="row"><button id="backTasks" title="返回工作动态" aria-label="返回工作动态" data-icon="prev"></button><h2 id="sourceHeading">任务来源</h2><button class="close" data-icon="close" aria-label="关闭"></button></div>
+ <div class="subrow"><span id="sourceTally">正在读取设置</span><button id="onlyCodex">仅选 Codex</button></div>
+ <div id="sourceScroll">
+  <div id="sourceRows"></div>
+  <div id="sourceFoot">可多选，改动自动保存。每个活跃对话或子代理分配一位成员。<button id="customFolder">打开自定义接入目录 ↗</button></div>
+ </div>
+</aside>
+<aside id="fanShelf" class="sheet extra" hidden aria-labelledby="shelfHeading">
+ <div class="row"><button id="backChat" title="返回公寓闲聊" aria-label="返回公寓闲聊" data-icon="prev"></button><h2 id="shelfHeading">梗图鉴</h2><button class="close" data-icon="close" aria-label="关闭"></button></div>
+ <div id="fanFaces"></div>
+ <div class="subrow"><strong id="fanName"></strong><span>点击台词，让她说出来</span></div>
+ <div id="fanLines"></div>
+</aside>
+<div id="toast" role="status" hidden></div>
+<button id="members" class="panel" aria-haspopup="true" aria-expanded="false"><span id="stack"></span>成员 <b>8</b><span data-icon="up"></span></button>
+<div id="modes" class="panel" role="group" aria-label="生活模式">
+ <button data-mode="auto"><span data-icon="sync"></span><span id="autoText">自动联动</span></button>
+ <button data-mode="work"><span data-icon="laptop"></span>工作</button>
+ <button data-mode="idle"><span data-icon="coffee"></span>休息</button>
+</div>
+<nav class="panel" id="camera" aria-label="相机控制">
+ <button id="out" data-icon="minus" title="缩小" aria-label="缩小"></button>
+ <button id="in" data-icon="plus" title="放大" aria-label="放大"></button>
+ <span class="bar"></span>
+ <button id="home" data-icon="home" title="全屋视角" aria-label="全屋视角"></button>
+</nav>
+<aside id="roster" class="sheet" hidden><div class="row"><h2>公寓成员</h2><button data-icon="close" class="close" aria-label="关闭"></button></div><div id="list"></div></aside>
+<aside id="guide" class="sheet" hidden>
+ <div class="row"><h2>在公寓里</h2><button data-icon="close" class="close" aria-label="关闭"></button></div>
+ <h3>移动镜头</h3>
+ <p>拖动旋转，滚轮或双指缩放。右键拖动可平移，双击地面可走近房间。点选角色或从成员列表选择，镜头会跟着她移动。用跟随栏的左右箭头切换成员，点右侧的关闭按钮回到全屋。</p>
+ <p>方向键旋转，＋ 和 − 缩放，Esc 回到全屋。</p>
+ <h3>一起玩</h3>
+ <p>点一下角色或跟随栏的「摸摸」，看看她的反应。连续点几下会有特别回应。右上角的笑脸可以查看最近的闲聊，调节聊天频率。闲聊和互动使用预设台词，不读取你的任务内容。</p>
+ <h3>和你一起工作</h3><p id="connection"></p>
+ <p>在「工作动态 → 任务来源」勾选要联动的工具。每个运行中的对话或子代理对应一位成员，完成或取消后释放。超过八个任务时，空出的成员会自动接替。点头顶气泡或「工作动态」查看进度。</p>
+ <p>「工作」和「休息」可手动控制全员，切回自动模式恢复联动。</p>
+ <h3>桌面陪伴</h3>
+ <p>在标题栏点「置顶」让公寓留在其他窗口上方。点「小窗」或拖动边缘缩小，底栏会轮播成员和对话。点头像拉近，点房子回到全屋。窗口激活时，Ctrl + Shift + P 切换置顶，Ctrl + Shift + M 切换大小。</p>
+ <p>仅读取选中来源的本机状态。默认隐藏会话标题、子代理名和公开进度，可在「工作动态」切换。分享截图前请检查隐私设置。场景动作是模拟演示。</p>
+ <p>电脑前的成员偶尔会打盹。点击 zZZ 拉近，再选择「叫醒」或「鞭策」。在公寓设置里可关闭或试播，实际任务不会暂停。</p>
+</aside>
+<aside id="follow" class="panel" hidden>
+ <button id="prev" data-icon="prev" aria-label="上一位"></button>
+ <div id="portrait"></div>
+ <div class="who"><strong id="person"></strong><span id="task"></span></div>
+ <button id="next" data-icon="next" aria-label="下一位"></button>
+ <span class="bar"></span>
+ <button id="pat" title="摸摸头" aria-label="摸摸头">摸摸</button>
+ <button id="leave" data-icon="close" aria-label="退出跟随"></button>
+</aside>
+<div id="load"><div class="spinner"></div><div id="loading">正在布置公寓</div></div>
+<script>/*script*/</script>
+</body></html>

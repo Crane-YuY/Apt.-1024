@@ -1,6 +1,6 @@
 {
   "name": "ai-apartment",
-  "version": "2.0.2",
+  "version": "2.0.4",
   "private": true,
   "description": "AI公寓 · 用 Three.js 展示本机 AI 编程任务和子代理的工作状态",
   "type": "module",
@@ -9,10 +9,13 @@
     "node": ">=24.0.0"
   },
   "scripts": {
+    "update:init": "node tools/sign-update.mjs --init",
+    "update:sign": "node tools/sign-update.mjs",
     "build": "node desktop/build.mjs",
     "start": "npm run build && electron dist/app",
     "package": "npm run build && node tools/package.mjs",
-    "test": "node --test tests/antigravity-check.mjs tests/test-buddy-zcode.mjs tests/test-dsh-claude.mjs tests/hub-check.mjs tests/dialogue-check.mjs tests/assets.test.mjs tests/work-log.mjs tests/living.test.mjs tests/pet.test.mjs tests/studio.test.mjs tests/budget.test.mjs",
+    "test": "node --test tests/antigravity-check.mjs tests/test-buddy-zcode.mjs tests/test-dsh-claude.mjs tests/hub-check.mjs tests/dialogue-check.mjs tests/assets.test.mjs tests/work-log.mjs tests/living.test.mjs tests/pet.test.mjs tests/studio.test.mjs tests/budget.test.mjs tests/update-core.test.mjs tests/updater-helper.test.mjs tests/updater.test.mjs",
+    "test:update": "npm run package && node tests/update-desktop.mjs && node tests/update-desktop.mjs --view",
     "test:perf": "npm run build && node tests/benchmark.mjs",
     "test:drag": "npm run build && node tests/drag-desktop.mjs 1.25 && node tests/drag-desktop.mjs 1.5 && node tests/drag-desktop.mjs 1.75",
     "test:desktop": "npm run build && node tests/desktop.cjs && node tests/pet-desktop.mjs && node tests/studio-desktop.mjs",

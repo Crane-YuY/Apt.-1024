@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import {mkdirSync,readFileSync,existsSync} from 'node:fs'
+import {mkdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {createRequire} from 'node:module'
 import {temporaryHome} from './fake-agents.mjs'
+import {sampleGlb} from './model-fixture.mjs'
 const require=createRequire(import.meta.url)
 const {_electron}=require('playwright-core')
 const tmp=temporaryHome()
@@ -76,7 +77,8 @@ try{
  await p.waitForFunction(()=>document.querySelector('#studioFeedback').textContent.includes('已导入'))
  await snap('layout')
  await click('button[data-value="modelPane"]')
- const model=resolve('assets/DeepSeek/room.glb')
+ const model=join(tmp.path,'sample.glb')
+ writeFileSync(model,sampleGlb())
  await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({filePaths:[file],canceled:false})},model)
  await click('#addModel')
  await p.waitForFunction(()=>!document.querySelector('#addModel').disabled)

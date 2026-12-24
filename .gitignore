@@ -37,6 +37,8 @@ Thumbs.db
 住户模型/
 *.json.new
 *.glb.new
+/assets/**/*.glb
+/assets/**/*.bin
 *.dmp
 *.pfx
 *.p12

@@ -7,26 +7,60 @@ import {Bone,BufferGeometry,Float32BufferAttribute,Group,Skeleton,SkinnedMesh,Ui
 import {sleeveContact} from '../desktop/src/reach.js'
 import {createRequire} from 'node:module'
 import {napClock,mayDoze} from '../desktop/src/napController.js'
+import models from '../desktop/models.cjs'
 
 const ids=JSON.parse(read('desktop/residents.json'))
 
-test('AI Apartment ships only the two mesh tiers and their matching weight streams',()=>{
+test('AI Apartment ships only authenticated meshes and their matching weight streams',async()=>{
  assert.equal(ids.length,8)
  assert.equal(new Set(ids).size,8)
  assert.deepEqual(list('assets').sort(),[...ids].sort())
- for(const id of ids){
+ for(const [index,id] of ids.entries()){
   const dir=join('assets',id)
-  assert.deepEqual(list(dir).sort(),['close.bin','close.glb','room.bin','room.glb'],id)
+  assert.deepEqual(list(dir).sort(),['close.bin.enc','close.glb.enc','room.bin.enc','room.glb.enc'],id)
   for(const tier of ['room','close']){
-   const bin=read(join(dir,tier+'.glb'))
+   const [mesh,weights]=await models.readMesh('assets',index,tier)
+   assert(mesh instanceof ArrayBuffer&&weights instanceof ArrayBuffer)
+   const bin=Buffer.from(mesh)
    assert.equal(bin.toString('ascii',0,4),'glTF')
    assert.equal(bin.readUInt32LE(8),bin.length)
    const gltf=JSON.parse(bin.toString('utf8',20,20+bin.readUInt32LE(12)))
    assert.equal(gltf.meshes.length,1)
    assert(!gltf.images.some(image=>image.uri))
    const vertices=gltf.accessors[gltf.meshes[0].primitives[0].attributes.POSITION].count
-   assert.equal(read(join(dir,tier+'.bin')).length,vertices*8,id+' '+tier)
+   assert.equal(weights.byteLength,vertices*8,id+' '+tier)
   }
+ }
+})
+
+test('model encryption generates fresh salts and nonces and authenticates the full path and data',async()=>{
+ const input=Buffer.from('synthetic model sample')
+ const first=await models.seal(ids[0],'room.glb',input)
+ const second=await models.seal(ids[0],'room.glb',input)
+ assert.deepEqual(Buffer.from(await models.unseal(ids[0],'room.glb',first)),input)
+ assert.equal(first.length,input.length+48)
+ assert(!first.includes(input))
+ assert.notDeepEqual(first.subarray(4,20),second.subarray(4,20))
+ assert.notDeepEqual(first.subarray(20,32),second.subarray(20,32))
+ for(const offset of [0,4,20,32,first.length-1]){
+  const modified=Buffer.from(first)
+  modified[offset]^=1
+  await assert.rejects(models.unseal(ids[0],'room.glb',modified))
+ }
+ for(const invalid of [input,first.subarray(0,48),first.subarray(0,-1)]){
+  await assert.rejects(models.unseal(ids[0],'room.glb',invalid))
+ }
+ for(const [id,leaf] of [[ids[1],'room.glb'],[ids[0],'close.glb'],[ids[0],'room.bin']]){
+  await assert.rejects(models.unseal(id,leaf,first))
+ }
+})
+
+test('mesh requests accept only a resident index and a known tier',async()=>{
+ for(const index of [-1,ids.length,0.5,NaN,null,'0','../Claude',[]]){
+  assert.equal(await models.readMesh('assets',index,'room'),null)
+ }
+ for(const level of ['../room','room.glb','..\\room','room\0','C:\\room',['close'],null]){
+  assert.equal(await models.readMesh('assets',0,level),null)
  }
 })
 

@@ -1,5 +1,9 @@
+import {createHash} from 'node:crypto'
+import {createReadStream} from 'node:fs'
+import {buildUpdater} from './build-updater.mjs'
 import {execFileSync} from 'node:child_process'
-import {copyFile,lstat,mkdir,mkdtemp,open,readFile,readdir,rename,rm} from 'node:fs/promises'
+import models from '../desktop/models.cjs'
+import {copyFile,lstat,mkdir,mkdtemp,open,readFile,readdir,rename,rm,writeFile} from 'node:fs/promises'
 import {dirname,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
@@ -45,17 +49,20 @@ for(const file of await readdir(join(electron,'locales'))){
 }
 const app=[
  'package.json','index.html','style.css','renderer.js','scene/surfaces.png','scene/garden-floor.png',
- 'preload.cjs','shell.cjs','companion.cjs','services.cjs','custom-model.cjs','work-log.cjs','assign.cjs','apartment.ico','apartment.png','toolbar.png','tasks.mjs',
+ 'preload.cjs','shell.cjs','companion.cjs','services.cjs','updater.cjs','update-core.cjs','update-public.txt','Updater.exe','banter.json','custom-model.cjs','work-log.cjs','assign.cjs','apartment.ico','apartment.png','toolbar.png','tasks.mjs',
  'source-hub.mjs','antigravity.mjs','buddy-zcode.mjs','dsh-claude.mjs','custom.mjs',
- '任务接入.md','同人梗出处.md','residents.json','LICENSE','ASSETS-LICENSE.md',
+ '任务接入.md','同人梗出处.md','residents.json','models.cjs','LICENSE','ASSETS-LICENSE.md',
  'THIRD_PARTY_NOTICES.md','THREE-LICENSE.txt',
 ]
+await buildUpdater(join(built,'Updater.exe'))
 const ids=await json(join(built,'residents.json'))
 for(const [i,id] of ids.entries()){
  app.push(join('avatars',i+'.png'))
  if(typeof id!=='string'||!/^[a-zA-Z0-9_-]+$/.test(id))throw Error('成员标识无效。')
- for(const file of ['room.glb','room.bin','close.glb','close.bin']){
-  app.push(join('assets',id,file))
+ for(const leaf of models.leaves){
+  const file=join('assets',id,leaf+'.enc')
+  await models.unseal(id,leaf,await readFile(join(built,file)))
+  app.push(file)
  }
 }
 
@@ -95,9 +102,18 @@ try{
  execFileSync(powershell,[
   '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',join(root,'tools','patch-icon.ps1'),
   '-Exe',join(bin,name+'.exe'),'-Icon',join(bin,'resources','app','apartment.ico'),
-  '-ProductName',name,'-Version',pkg.version,'-CompanyName','AI Apartment',
+  '-ProductName',name,'-Version',pkg.devDependencies.electron,'-CompanyName','AI Apartment',
  ],{stdio:'inherit',windowsHide:true})
 
+ // Keep the 235 MiB launcher stable across app-only releases. The application
+ // version lives in resources/app/package.json, the PE version tracks Electron.
+ const expected={}
+ for(const file of files.keys()){
+  const hash=createHash('sha256')
+  for await(const chunk of createReadStream(join(stage,file)))hash.update(chunk)
+  expected[file.split(/[\\/]/).slice(1).join('/')]=hash.digest('hex')
+ }
+ await writeFile(join(dist,'portable-files.json'),JSON.stringify(expected,null,2)+'\n')
  const prior=await lstat(output).catch(e=>{if(e.code!=='ENOENT')throw e})
  if(prior&&!prior.isDirectory())throw Error('输出路径不是普通目录。')
  const disposable=prior&&await generatedOnly()

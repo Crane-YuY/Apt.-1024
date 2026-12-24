@@ -1,6 +1,9 @@
 'use strict'
 const {contextBridge,ipcRenderer}=require('electron')
 contextBridge.exposeInMainWorld('cabin',{
+ banter:()=>ipcRenderer.invoke('cabin:banter'),
+ onUpdate:cb=>ipcRenderer.on('cabin:update',(_,value)=>cb(value)),
+ onBanter:cb=>ipcRenderer.on('cabin:banter',(_,rows)=>cb(rows)),
  mesh:(index,level)=>ipcRenderer.invoke('cabin:mesh',index,level),
  pet:(cmd,val)=>ipcRenderer.send('cabin:pet',cmd,val),
  bootPet:()=>ipcRenderer.invoke('cabin:pet:boot'),

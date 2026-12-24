@@ -5,10 +5,29 @@ $version=(Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw|Convert
 if ($version -notmatch '^\d+\.\d+\.\d+$') {throw 'Invalid package version'}
 $folder=Join-Path $root 'dist\AI公寓'
 $bin=Join-Path $folder '应用\AI公寓.exe'
-if((Get-Item -LiteralPath $bin).VersionInfo.FileVersion -ne $version){throw 'Wrong binary version'}
+$electron=(Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).devDependencies.electron
+if((Get-Item -LiteralPath $bin).VersionInfo.FileVersion -ne $electron){throw 'Wrong Electron version'}
+$application=Join-Path $folder '应用'
+if((Get-Content -LiteralPath (Join-Path $application 'resources\app\package.json') -Raw | ConvertFrom-Json).version -ne $version){throw 'Wrong app version'}
+$approved=Get-Content -LiteralPath (Join-Path $root 'dist\portable-files.json') -Raw | ConvertFrom-Json -AsHashtable
 $files=Get-ChildItem -LiteralPath $folder -Force -Recurse
 if(@($files | Where-Object {$_.Attributes -band [IO.FileAttributes]::ReparsePoint -or $_.Name -match '^(\.git|数据|任务接入|node_modules|窗口.json|任务来源.json|\.env.*|0[123]_.+\.png)$|\.(log|db|jsonl|sqlite|pem|key|lnk|tmp)$'}).Count){throw 'Unexpected file in the release folder'}
-if(@($files|Where-Object Extension -eq '.glb').Count -ne 16){throw 'Incomplete models'}
+if(@($files|Where-Object {$_.Extension -eq '.glb' -or ($_.Extension -eq '.bin' -and $_.Name -notin 'snapshot_blob.bin','v8_context_snapshot.bin')}).Count){throw 'Unprotected model data'}
+$runtimeFiles=@($files | Where-Object {-not $_.PSIsContainer})
+if($runtimeFiles.Count -ne $approved.Count){throw 'Unexpected release file count'}
+foreach($f in $runtimeFiles){
+ $key=[IO.Path]::GetRelativePath($application,$f.FullName).Replace('\','/')
+ if($approved[$key] -ne (Get-FileHash -LiteralPath $f.FullName).Hash){throw 'Package differs from clean build'}
+}
+$assets=Join-Path $folder '应用\resources\app\assets'
+$models=Get-ChildItem -LiteralPath $assets -File -Force -Recurse
+if($models.Count -ne 32){throw 'Incomplete models'}
+foreach($model in $models){
+ $relative=[IO.Path]::GetRelativePath($assets,$model.FullName)
+ if($relative -cnotmatch '^[a-zA-Z0-9_-]+\\(room|close)\.(bin|glb)\.enc$'){throw 'Invalid model path'}
+ $source=Join-Path $root 'assets' $relative
+ if((Get-FileHash -LiteralPath $model.FullName).Hash -ne (Get-FileHash -LiteralPath $source).Hash){throw 'Mismatched model data'}
+}
 if(@($files|Where-Object FullName -match '\\avatars\\\d\.png$').Count -ne 8){throw 'Incomplete avatars'}
 foreach($f in 'LICENSE','ASSETS-LICENSE.md','THIRD_PARTY_NOTICES.md','使用说明.txt'){
  Copy-Item -LiteralPath (Join-Path $root $f) -Destination $folder

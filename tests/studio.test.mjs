@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {readPack,anchors} from '../desktop/src/layout-pack.js'
 import model from '../desktop/custom-model.cjs'
+import {sampleGlb} from './model-fixture.mjs'
 import services from '../desktop/services.cjs'
 
 test('declarative furniture fits in the ten safe spots',()=>{
@@ -15,7 +16,7 @@ test('declarative furniture fits in the ten safe spots',()=>{
  assert.throws(()=>readPack({...pack,pieces:[['script',0,.5,0,.2,.2,.1,'#abcdef']]}))
 })
 test('GLB import accepts an embedded model and rejects invalid or external resources',()=>{
- const input=readFileSync('assets/Claude/room.glb')
+ const input=sampleGlb()
  assert.ok(model.validate(input))
  assert.throws(()=>model.validate(input.subarray(0,70)))
  const buf=Buffer.from(input)
@@ -40,7 +41,7 @@ test('semantic update checks compare full numbers and reject unexpected tags',()
  assert.equal(services.newer('2.2.1','9.0.0/?'),false)
 })
 test('only the official release redirect is accepted',()=>{
- const path='/tong14250036/Apt.-1024/releases/tag/v2.0.0'
+ const path='/Crane-YuY/Apt.-1024/releases/tag/v2.0.0'
  assert.equal(services.releaseVersion('https://github.com'+path),'2.0.0')
  assert.equal(services.releaseVersion(path),'2.0.0')
  assert.equal(services.releaseVersion('https://example.invalid'+path),'')

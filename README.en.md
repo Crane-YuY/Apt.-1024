@@ -6,17 +6,17 @@
 
 <p align="center">Windows x64 · Electron · Three.js · Chinese interface</p>
 
-<p align="center"><a href="https://github.com/tong14250036/Apt.-1024/releases/latest">Download for Windows</a> · <a href="README.md">简体中文</a> · <a href="https://github.com/tong14250036/Apt.-1024/raw/refs/heads/main/docs/Apartment.mp4">30-second demo</a> · <a href="#run-from-source">Run from source</a></p>
+<p align="center"><a href="https://github.com/Crane-YuY/Apt.-1024/releases/latest">Download for Windows</a> · <a href="README.md">简体中文</a> · <a href="https://github.com/Crane-YuY/Apt.-1024/raw/refs/heads/main/docs/Apartment.mp4">30-second demo</a> · <a href="#run-from-source">Run from source</a></p>
 
 Open three coding sessions and start two subagents. Five residents get to work. Watch them search the archives, sketch ideas and run tests. Click a speech bubble to find out who needs your input.
 
-These are unofficial, fan-made character designs. If you own rights to any of the artwork and want it removed, please [contact the maintainers](https://github.com/tong14250036/Apt.-1024/issues).
+These are unofficial, fan-made character designs. If you own rights to any of the artwork and want it removed, please [contact the maintainers](https://github.com/Crane-YuY/Apt.-1024/issues).
 
 ![Apartment overview with simulated tasks](docs/room.png)
 
 ## Start in a minute
 
-1. On the [Releases page](https://github.com/tong14250036/Apt.-1024/releases), choose the file ending in `win-x64.zip`. Extract the entire archive, keep the folders together and open `应用/AI公寓.exe`. The portable build includes its own runtime.
+1. On the [Releases page](https://github.com/Crane-YuY/Apt.-1024/releases), choose the file ending in `win-x64.zip`. Extract the entire archive, keep the folders together and open `应用/AI公寓.exe`. The portable build includes its own runtime.
 2. Leave **自动联动** (Auto) on and start a task in Codex on this PC. For a quick demo without a coding tool, click **工作** (Work) or **休息** (Rest), then switch back to Auto.
 3. Open **工作动态 → 任务来源** (Activity → Sources) to select any combination of Codex, Claude Code, Antigravity, DSH, WorkBuddy and ZCode. Codex is the only source enabled by default. Clear all selections to pause monitoring.
 
@@ -71,7 +71,7 @@ Local statistics keep 14 days of totals and the last 20 results. Results include
 
 The default data folder is `%APPDATA%\AI Apartment`. Portable builds use a writable `数据` folder next to `应用` if one exists. Set `AI_APARTMENT_HOME` to an absolute path to choose a different location. Keep this folder private when sharing the app.
 
-Update checks are optional and disabled by default. A manual or scheduled check contacts GitHub for the latest release tag. You choose whether to download a new build. Each coding tool handles its own network access.
+Update checks are optional and disabled by default. In **公寓设置 → 自定义与系统 → 桌面**, check GitHub Releases and approve the signed download. Unchanged files are reused. Apply dialogue live, refresh the view, or install a program update on restart or exit. The helper attempts rollback if the new room fails to render. Use the ZIP for the first upgrade from an older client or if no signed update is available. Built-in models and weights are encrypted for offline distribution. Clients can still extract runtime data and historical releases are unaffected. Each coding tool handles its own network access.
 
 ## Run from source
 

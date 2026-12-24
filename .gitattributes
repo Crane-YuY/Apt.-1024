@@ -4,5 +4,6 @@
 *.gif binary
 *.glb binary
 *.bin binary
+*.enc binary
 *.ps1 text eol=crlf
 *.mp4 binary

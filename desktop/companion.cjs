@@ -214,5 +214,7 @@ module.exports=function companion(win,config,file,save,throttle){
  })
  win.on('close',event=>{if(!event.defaultPrevented){closing=true;returnHome()}})
  app.on('before-quit',()=>{closing=true;returnHome()})
- return {matches,returnHome}
+ return {matches,returnHome,
+  updateBanter(rows){if(pet&&!pet.isDestroyed())pet.webContents.send('cabin:banter',rows)}
+ }
 }

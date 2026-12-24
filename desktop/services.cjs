@@ -1,7 +1,7 @@
 'use strict'
 const fs=require('node:fs')
 const path=require('node:path')
-const releases='https://github.com/tong14250036/Apt.-1024/releases/latest'
+const releases='https://github.com/Crane-YuY/Apt.-1024/releases/latest'
 function newer(version,other){
  const parse=s=>/^\d+\.\d+\.\d+$/.test(s)?s.split('.').map(Number):null
  const a=parse(version),b=parse(other)
@@ -38,7 +38,7 @@ function releaseVersion(location){
  try{
   const dest=new URL(location,releases)
   if(dest.origin!=='https://github.com')return ''
-  return dest.pathname.match(/^\/tong14250036\/Apt\.-1024\/releases\/tag\/v(\d+\.\d+\.\d+)$/i)?.[1]||''
+  return dest.pathname.match(/^\/Crane-YuY\/Apt\.-1024\/releases\/tag\/v(\d+\.\d+\.\d+)$/i)?.[1]||''
  }catch{return ''}
 }
 function latestTag(net){
@@ -61,7 +61,7 @@ function latestTag(net){
   request.end()
  })
 }
-function desktopServices({win,data,restore,monitor,updateThrottle,save,testing}){
+function desktopServices({win,data,restore,monitor,updateThrottle,save,testing,preview}){
  const {app,Menu,Tray,Notification,net,shell}=require('electron')
  const file=path.join(data,'桌面选项.json')
  const settings={notify:false,autoUpdate:false,closeToTray:false}
@@ -71,7 +71,15 @@ function desktopServices({win,data,restore,monitor,updateThrottle,save,testing})
  }catch{}
  const login=app.isPackaged&&process.platform==='win32'&&!testing
  const icon=path.join(__dirname,'apartment.ico')
- let tray,quitting=false,checking,timer,latest='',lastChecked=0,initial=true
+ let tray,quitting=false,timer,initial=true
+ const installed=path.dirname(process.execPath)
+ const portable=login&&path.basename(installed)==='应用'&&path.basename(process.execPath)==='AI公寓.exe'
+ const updater=require('./updater.cjs').createUpdater({
+  installed,data,version:app.getVersion(),portable,latestTag:()=>latestTag(net),newer,preview,
+  quit:()=>app.quit(),changed:status=>{
+   if(!quitting&&!win.isDestroyed())win.webContents.send('cabin:update',status)
+  }
+ })
  const hints=new Set()
  function notify(title,body,activate){
   if(testing||!Notification.isSupported())return
@@ -121,27 +129,13 @@ function desktopServices({win,data,restore,monitor,updateThrottle,save,testing})
  interval.unref()
  const snapshot=()=>({...settings,loginAvailable:login,
   launch:login&&app.getLoginItemSettings().openAtLogin,
-  version:app.getVersion(),latest,available:newer(app.getVersion(),latest)})
- async function check(){
-  // Resolve the official public release tag. Never send local state or install code.
-  if(testing)return null
-  if(checking)return checking
-  if(latest&&Date.now()-lastChecked<60000)return snapshot()
-  checking=(async()=>{
-   try{
-    const tag=await latestTag(net)
-    if(!tag)return null
-    latest=tag;lastChecked=Date.now()
-    return snapshot()
-   }catch{return null}
-  })()
-  try{return await checking}finally{checking=null}
- }
+  version:app.getVersion(),update:updater.status(),latest:updater.status().latest,available:newer(app.getVersion(),updater.status().latest)})
  function schedule(){
   clearTimeout(timer)
   if(!settings.autoUpdate||testing||quitting)return
   timer=setTimeout(async()=>{
-   const s=await check()
+   await updater.action('check')
+   const s=snapshot()
    if(s?.available&&!quitting&&settings.autoUpdate){
     win.webContents.send('cabin:notice','新版本 '+s.latest+' 已发布，可在公寓设置中下载')
     if(settings.notify)notify('AI公寓有新版本','点击查看 '+s.latest,()=>shell.openExternal(releases).catch(()=>{}))
@@ -153,7 +147,9 @@ function desktopServices({win,data,restore,monitor,updateThrottle,save,testing})
  schedule()
  async function options(action,value){
   try{
-   if(action==='check')return check()
+   if(['check','prepare','apply','onExit','defer','restart'].includes(action)&&!testing){
+    await updater.action(action);return snapshot()
+   }
    if(action==='download'&&!testing){await shell.openExternal(releases);return snapshot()}
    if(action==='launch'&&login&&typeof value==='boolean'){
     app.setLoginItemSettings({openAtLogin:value})
@@ -168,7 +164,7 @@ function desktopServices({win,data,restore,monitor,updateThrottle,save,testing})
   }catch{return null}
  }
  function close(){
-  quitting=true;clearInterval(interval);clearTimeout(timer);clearTray()
+  quitting=true;updater.close();clearInterval(interval);clearTimeout(timer);clearTray()
   for(const note of hints)note.close()
   hints.clear()
  }

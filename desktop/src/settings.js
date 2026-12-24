@@ -28,8 +28,15 @@ export function configureStudio({people,avatar,dismiss,decor,quality,setQuality,
    <h3>桌面行为</h3>
    <div id="systemFlags"></div>
    <div class="version"><b id="currentVersion"></b><button id="queryVersion">检查更新</button></div>
-   <p id="updateNote">仅手动检查或开启自动检查后访问 GitHub。不会自动安装。</p>
-   <button id="getUpdate" class="wide brand" hidden>前往 GitHub 下载 ↗</button>
+   <p id="updateNote" role="status">仅检查或下载更新时连接 GitHub，安装前会请你确认。</p>
+   <progress id="updateProgress" hidden aria-label="更新进度"></progress>
+   <div id="updateActions">
+    <button id="prepareUpdate" class="brand" hidden>下载并校验</button>
+    <button id="applyUpdate" class="brand" hidden>应用更新</button>
+    <button id="restartUpdate" hidden>重启安装</button>
+    <button id="exitUpdate" hidden>退出时安装</button>
+    <button id="getUpdate" hidden>发布页 ↗</button>
+   </div>
   </section>
   <section id="modelPane" hidden>
    <h3>选择要换装的住户</h3>
@@ -81,8 +88,7 @@ export function configureStudio({people,avatar,dismiss,decor,quality,setQuality,
    if(key==='launch')btn.disabled=!s.loginAvailable
   }
   $('currentVersion').textContent='AI公寓 '+s.version
-  if(s.latest)$('updateNote').textContent=s.available?'有新版本 '+s.latest:'已是最新版本'
-  $('getUpdate').hidden=!s.available
+  if(s.update)showUpdate(s.update)
  }
  for(const [key,name,desc] of flags){
   const b=create('button','')
@@ -95,15 +101,48 @@ export function configureStudio({people,avatar,dismiss,decor,quality,setQuality,
    catch{info('设置失败，请稍后重试。')}finally{b.disabled=false}
   }
  }
- $('queryVersion').onclick=async e=>{
-  const b=e.currentTarget;b.disabled=true;b.textContent='检查中…';info('')
-  try{
-   const s=await window.cabin.options('check')
-   if(s)sync(s)
-   else{$('updateNote').textContent='暂时无法检查，可直接打开发布页。';$('getUpdate').hidden=false}
-  }finally{b.disabled=false;b.textContent='检查更新'}
+ let updatePhase='idle'
+ function showUpdate({phase,message,latest,kind,progress}){
+  updatePhase=phase
+  const valid=['available','retry'].includes(phase)
+  const ready=phase==='ready',live=phase==='live',queued=phase==='queued'
+  const query=$('queryVersion')
+  query.disabled=ready||live||queued||['checking','preparing','applying','restarting'].includes(phase)
+  query.textContent=phase==='checking'?'检查中…':'检查更新'
+  const bar=$('updateProgress')
+  bar.hidden=phase!=='preparing'
+  let size=''
+  if(progress?.total){
+   bar.max=progress.total;bar.value=progress.received
+   size=' · '+Math.floor(progress.received/progress.total*100)+'%'
+  }else bar.removeAttribute('value')
+  const text={
+   idle:'仅检查或下载更新时连接 GitHub，安装前会请你确认。',
+   checking:'正在检查 GitHub 发布版本…',current:'已是最新版本。',
+   available:'发现 '+latest+'，签名有效。只下载变化的文件。',
+   preparing:progress?.received===progress?.total?'正在比对和校验文件…':'正在下载 '+latest+size,
+   ready:latest+' 校验通过。'+(kind==='restart'?'安装时会重启应用。':'现在应用，完全退出时完成安装。'),
+   applying:'正在应用更新…',restarting:'正在启动更新助手…'
+  }
+  $('updateNote').textContent=message||text[phase]||''
+  $('prepareUpdate').hidden=!valid
+  $('prepareUpdate').textContent=phase==='retry'?'继续下载':'下载并校验'
+  $('applyUpdate').hidden=!ready||kind==='restart'
+  $('applyUpdate').textContent=kind==='text'?'更新台词':'刷新界面'
+  $('restartUpdate').hidden=!ready&&!queued&&!live
+  $('exitUpdate').hidden=!ready&&!queued
+  $('exitUpdate').textContent=queued?'取消安排':'退出时安装'
+  $('getUpdate').hidden=!['manual','retry','error','available','ready'].includes(phase)
  }
- $('getUpdate').onclick=()=>window.cabin.options('download')
+ window.cabin.onUpdate(showUpdate)
+ for(const [id,action] of Object.entries({queryVersion:'check',prepareUpdate:'prepare',applyUpdate:'apply',
+  restartUpdate:'restart',exitUpdate:'onExit',getUpdate:'download'})){
+  $(id).onclick=async()=>{
+   info('')
+   try{sync(await window.cabin.options(action==='onExit'&&updatePhase==='queued'?'defer':action))}
+   catch{info('操作未完成，请重试。')}
+  }
+ }
  let selected=6
  function card(){
   const u=people[selected]

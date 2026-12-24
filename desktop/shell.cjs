@@ -53,6 +53,55 @@ try{Object.assign(config,JSON.parse(fs.readFileSync(prefs,'utf8')))}catch{}
 let buddy,win,monitor,log,services,saveTimer,changing=false,rendered=false
 const page=path.join(__dirname,'index.html')
 const url=pathToFileURL(page).href
+const {readLines,confirmation}=require('./updater.cjs')
+let startup=app.isPackaged?confirmation(here,process.argv):null
+const probe=!!startup?.probe
+let lines=readLines(fs.readFileSync(path.join(__dirname,'banter.json'),'utf8')),firstFrame
+function onRender(){
+ rendered=true;updateThrottle();reportVisibility(win.isMinimized())
+ if(startup){
+  try{startup.ack()}catch{app.quit();return}
+  startup=null
+  if(probe)app.quit()
+ }
+ firstFrame?.()
+}
+async function preview(rows,view){
+ const old=lines
+ lines=rows
+ if(!view){
+  win.webContents.send('cabin:banter',rows);buddy.updateBanter(rows)
+  return
+ }
+ // Both the main window and future pet windows load only the same verified
+ // in-memory snapshot. Never run a script reopened from the staging directory.
+ const protocol=session.defaultSession.protocol
+ const resources=new Map()
+ const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.png':'image/png'}
+ for(const [name,bytes] of view)resources.set(new URL(name,url).href,{bytes,mime:types[path.extname(name)]})
+ let timer,registered=false
+ try{
+  buddy.returnHome()
+  protocol.handle('file',request=>{
+   const resource=resources.get(request.url.split('#')[0])
+   if(!resource)return new Response(null,{status:404})
+   return new Response(resource.bytes,{headers:{'Content-Type':resource.mime,'Cache-Control':'no-store'}})
+  })
+  registered=true
+  rendered=false;updateThrottle()
+  const paint=new Promise((resolve,reject)=>{
+   firstFrame=resolve
+   timer=setTimeout(()=>reject(Error('界面加载超时')),45000)
+  })
+  await Promise.all([win.loadFile(page),paint])
+  win.webContents.send('cabin:notice','新版界面已生效，完全退出时完成安装。')
+ }catch(error){
+  lines=old
+  if(registered)protocol.unhandle('file')
+  if(win&&!win.isDestroyed())await win.loadFile(page)
+  throw error
+ }finally{clearTimeout(timer);firstFrame=null}
+}
 function frame(){
  const {x,y}=win.getBounds()
  const [width,height]=win.getContentSize()
@@ -114,7 +163,7 @@ function updateThrottle(){
 }
 function pin(){win.setAlwaysOnTop(!win.isAlwaysOnTop(),'floating');updateThrottle();save();sync()}
 const controls={
- rendered:()=>{rendered=true;updateThrottle();reportVisibility(win.isMinimized())},
+ rendered:onRender,
  pin,small:toggleMini,close:()=>win.close(),minimize:()=>win.minimize(),
  maximize:()=>win.isFullScreen()?win.setFullScreen(false):win.isMaximized()?win.unmaximize():win.maximize()
 }
@@ -129,7 +178,7 @@ async function ready(){
  Menu.setApplicationMenu(null)
  const {createHub}=await import('./source-hub.mjs')
  const home=process.env.AI_APARTMENT_TEST==='1'&&path.isAbsolute(process.env.AI_APARTMENT_PROFILE||'')?process.env.AI_APARTMENT_PROFILE:homedir()
- const testing=process.env.AI_APARTMENT_TEST==='1'
+ const testing=probe||process.env.AI_APARTMENT_TEST==='1'
  const {shell}=require('electron')
  let links=false
  if(process.platform==='win32'&&!testing){
@@ -145,7 +194,7 @@ async function ready(){
  const initial=bounds(config[key],startSmall)
  config[key]=initial
  win=new BrowserWindow({
-  title:'AI公寓',frame:false,show:false,backgroundColor:'#f2e7d8',icon:path.join(__dirname,'apartment.ico'),
+  title:'AI公寓',frame:false,show:false,skipTaskbar:probe,opacity:probe?0:1,backgroundColor:'#f2e7d8',icon:path.join(__dirname,'apartment.ico'),
   ...initial,minWidth:minW,minHeight:minH,
   resizable:true,maximizable:true,fullscreenable:true,alwaysOnTop:Boolean(config.pinned),
   webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,
@@ -155,7 +204,8 @@ async function ready(){
  win.webContents.on('will-navigate',e=>e.preventDefault())
  win.webContents.on('will-attach-webview',e=>e.preventDefault())
  buddy=require('./companion.cjs')(win,config,page,save,updateThrottle)
- services=require('./services.cjs').desktopServices({win,data,restore,monitor,updateThrottle,save,testing})
+ services=require('./services.cjs').desktopServices({win,data,restore,monitor,updateThrottle,save,testing,preview})
+ ipcMain.handle('cabin:banter',e=>trusted(e)||buddy.matches(e)?lines:null)
  const wardrobe=require('./custom-model.cjs').wardrobe(data,win)
  ipcMain.handle('cabin:options',(e,a,v)=>trusted(e)?services.options(a,v):null)
  ipcMain.handle('cabin:wardrobe',(e,a,i)=>{
@@ -172,16 +222,10 @@ async function ready(){
   if(!id)return false
   try{await shell.openExternal('codex://threads/'+id);return true}catch{return false}
  })
- const ids=require('./residents.json')
+ const {readMesh}=require('./models.cjs')
  ipcMain.handle('cabin:mesh',async(e,index,level)=>{
   if(!trusted(e)&&!buddy.matches(e))return null
-  if(!Number.isInteger(index)||index<0||index>=ids.length||!['room','close'].includes(level))return null
-  const folder=path.join(__dirname,'assets',ids[index])
-  // Renderer requests only an index and a quality level, never a path.
-  return Promise.all(['glb','bin'].map(async ext=>{
-   const raw=await fs.promises.readFile(path.join(folder,level+'.'+ext))
-   return raw.byteOffset===0&&raw.buffer.byteLength===raw.length?raw.buffer:raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength)
-  }))
+  return readMesh(path.join(__dirname,'assets'),index,level)
  })
  ipcMain.handle('cabin:tasks',(e,includeText)=>{
   if(!trusted(e)&&!buddy.matches(e))return null
@@ -217,7 +261,7 @@ async function ready(){
  win.on('show',()=>reportVisibility(win.isMinimized()))
  win.on('focus',()=>{if(!win.isMinimized())reportVisibility(false)})
  win.on('restore',()=>{reportVisibility(false);updateThrottle()})
- win.on('close',save)
+ if(!probe)win.on('close',save)
  win.on('closed',()=>{clearTimeout(saveTimer);win=null})
  win.once('ready-to-show',()=>{win.setBounds(initial);if(config.maximized)win.maximize();win.showInactive();reportVisibility(win.isMinimized());sync()})
  await win.loadFile(page)

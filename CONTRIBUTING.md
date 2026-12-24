@@ -20,7 +20,7 @@
 
 ## 替换角色
 
-角色顺序由 `desktop/residents.json` 和 `desktop/src/cast.js` 共同确定。每位成员的 `assets/<ID>/` 包含全屋用的 `room.glb` 与 `room.bin`，以及近景用的 `close.glb` 与 `close.bin`。
+角色顺序由 `desktop/residents.json` 和 `desktop/src/cast.js` 共同确定。每位成员的 `assets/<ID>/` 包含全屋用的 `room.glb.enc` 与 `room.bin.enc`，以及近景用的 `close.glb.enc` 与 `close.bin.enc`。正常构建只需仓库内的加密资源。修改内置模型时，在仓库外按 `<ID>/` 保存四个去掉 `.enc` 后缀的文件，使用 `node tools/seal-models.mjs <素材根目录>` 重新封装。不要提交明文或模型工程。
 
 每份 GLB 使用单个网格、内嵌纹理、脚底原点、朝向 +Z，项目角色高度约 1.8 个场景单位。每份权重文件按顶点顺序存放四个 8 位关节索引和四个 8 位归一化权重。重新拓扑后必须一同更新权重、顶点修正、面部定位和打盹锚点，并检查全屋、近景和桌宠三种显示。一般的成品 GLB 无法只靠重命名完成适配。
 

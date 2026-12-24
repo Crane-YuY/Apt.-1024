@@ -44,3 +44,7 @@
 #diary summary{cursor:pointer;color:var(--olive);font-weight:600}
 #comfort #closeFriends{margin:8px 0 2px}
 #diary ul{padding-left:17px;margin:5px 0 3px;line-height:1.7;font-size:12px;color:var(--warm)}
+#updateActions{display:flex;flex-wrap:wrap;gap:6px}
+#studioSettings #updateActions button{padding:0 9px}
+#updateProgress{width:100%;accent-color:var(--olive);height:8px;margin-bottom:8px}
+#studioSettings [hidden]{display:none!important}

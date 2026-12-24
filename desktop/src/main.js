@@ -1,3 +1,4 @@
+import {banter} from './banter'
 import {configureStudio} from './settings'
 import {furnishing} from './furnish'
 import {petPrefs} from './preferences'
@@ -490,4 +491,6 @@ function start(){
  frameId=requestAnimationFrame(frame)
  if(document.hidden)freeze()
 }
-Promise.all([texturesReady,loaded]).then(()=>location.hash==='#pet'?petScene(view):start()).catch(error=>{if(location.hash==='#pet'){console.error(error);window.cabin.pet('back');return}$('loading').textContent='无法加载 3D 场景，点击这里重试。';$('loading').onclick=()=>location.reload();console.error(error)})
+const setBanter=rows=>banter.splice(0,banter.length,...rows)
+window.cabin.onBanter(setBanter)
+Promise.all([texturesReady,loaded,window.cabin.banter().then(setBanter)]).then(()=>location.hash==='#pet'?petScene(view):start()).catch(error=>{if(location.hash==='#pet'){console.error(error);window.cabin.pet('back');return}$('loading').textContent='无法加载 3D 场景，点击这里重试。';$('loading').onclick=()=>location.reload();console.error(error)})

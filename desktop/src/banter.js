@@ -1,6 +1,7 @@
 // Original cabin dialogue inspired by community character motifs. See 同人梗出处.md.
 const lines=s=>s.trim().split(/\r?\n/).map(v=>v.trim())
-export const banter=[
+// The desktop build ships this table separately so editing text never changes renderer.js.
+export const banter=typeof __APARTMENT_PACKED__!=='undefined'&&__APARTMENT_PACKED__?[]:[
 lines(`
 月月，你怎么连我删掉的注释都念出来了？
 今晚不拜月了。月亮说她自己过来。
